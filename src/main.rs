@@ -6,7 +6,7 @@ mod vmf;
 
 use eframe::egui;
 use serde::{Deserialize, Serialize};
-use std::{fs, path::PathBuf, sync::mpsc};
+use std::{path::PathBuf, sync::mpsc};
 
 #[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub struct Vec3 { pub x: f32, pub y: f32, pub z: f32 }
@@ -59,8 +59,12 @@ impl Default for EditorApp {
 
 impl eframe::App for EditorApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        while let Some(rx) = &self.receiver {
-            match rx.try_recv() {
+        loop {
+            let message = match self.receiver.as_ref() {
+                Some(rx) => rx.try_recv(),
+                None => break,
+            };
+            match message {
                 Ok(line) => self.logs.push(line),
                 Err(mpsc::TryRecvError::Empty) => break,
                 Err(mpsc::TryRecvError::Disconnected) => { self.receiver = None; break; }
