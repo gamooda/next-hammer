@@ -175,15 +175,36 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
             ui.heading("Текстура");
             if let Some(index) = app.selected {
                 if let Some(brush) = app.brushes.get_mut(index) {
-                    ui.label("Текущий материал");
-                    ui.text_edit_singleline(&mut brush.material);
-                    for material in [
-                        "DEV/DEV_MEASUREGENERIC01",
-                        "TOOLS/TOOLSNODRAW",
-                        "TOOLS/TOOLSSKYBOX",
-                    ] {
-                        if ui.selectable_label(brush.material.eq_ignore_ascii_case(material), material).clicked() {
-                            brush.material = material.to_string();
+                    if app.active_tool == 4 {
+                        if brush.face_materials.len() != 6 {
+                            brush.face_materials = vec![brush.material.clone(); 6];
+                        }
+                        let face = app.selected_face.unwrap_or(0).min(5);
+                        ui.label(format!("Материал грани {}", face + 1));
+                        ui.text_edit_singleline(&mut brush.face_materials[face]);
+                        for material in [
+                            "DEV/DEV_MEASUREGENERIC01",
+                            "TOOLS/TOOLSNODRAW",
+                            "TOOLS/TOOLSSKYBOX",
+                        ] {
+                            if ui.selectable_label(brush.face_materials[face].eq_ignore_ascii_case(material), material).clicked() {
+                                brush.face_materials[face] = material.to_string();
+                            }
+                        }
+                    } else {
+                        ui.label("Материал браша");
+                        ui.text_edit_singleline(&mut brush.material);
+                        for material in [
+                            "DEV/DEV_MEASUREGENERIC01",
+                            "TOOLS/TOOLSNODRAW",
+                            "TOOLS/TOOLSSKYBOX",
+                        ] {
+                            if ui.selectable_label(brush.material.eq_ignore_ascii_case(material), material).clicked() {
+                                brush.material = material.to_string();
+                                if !brush.face_materials.is_empty() {
+                                    brush.face_materials = vec![brush.material.clone(); 6];
+                                }
+                            }
                         }
                     }
                     ui.separator();
