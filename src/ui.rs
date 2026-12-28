@@ -65,8 +65,8 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
             ui.heading("NEXT HAMMER");
             ui.separator();
             if ui.button("Новая карта").clicked() {
-                app.brushes.clear();
-                app.selected = None;
+                app.brushes = crate::default_brushes();
+                app.selected = Some(0);
                 app.brush_drag = None;
                 app.path = None;
             }
