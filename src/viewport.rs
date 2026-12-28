@@ -10,9 +10,9 @@ pub struct Camera {
 impl Default for Camera {
     fn default() -> Self {
         Self {
-            yaw: 2.22,
-            pitch: -0.45,
-            position: Vec3 { x: 340.0, y: -440.0, z: 270.0 },
+            yaw: 1.57,
+            pitch: -0.25,
+            position: Vec3 { x: 0.0, y: -170.0, z: 150.0 },
         }
     }
 }
