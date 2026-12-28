@@ -44,6 +44,7 @@ pub struct EditorApp {
     pub console_open: bool,
     pub logs: Vec<String>,
     pub receiver: Option<mpsc::Receiver<String>>,
+    pub active_tool: usize,
 }
 
 impl Default for EditorApp {
@@ -65,6 +66,7 @@ impl Default for EditorApp {
             console_open: true,
             logs: vec!["Редактор готов.".into()],
             receiver: None,
+            active_tool: 0,
         }
     }
 }
