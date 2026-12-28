@@ -89,6 +89,76 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
         }
     }
 
+    egui::SidePanel::left("hammer_tools")
+        .resizable(false)
+        .default_width(76.0)
+        .show(ctx, |ui| {
+            ui.vertical_centered(|ui| {
+                ui.heading("TOOLS");
+                ui.separator();
+                for (index, label) in ["Выбор", "Камера", "Браш", "Энтити", "Текстуры"].iter().enumerate() {
+                    if ui.selectable_label(app.active_tool == index, *label).clicked() {
+                        app.active_tool = index;
+                        if index == 2 {
+                            let size = app.grid.max(1.0);
+                            app.brushes.push(Brush {
+                                min: Vec3 { x: -size * 2.0, y: -size * 2.0, z: 0.0 },
+                                max: Vec3 { x: size * 2.0, y: size * 2.0, z: size * 4.0 },
+                                material: "DEV/DEV_MEASUREGENERIC01".into(),
+                            });
+                            app.selected = Some(app.brushes.len() - 1);
+                        }
+                        if index == 3 {
+                            app.logs.push("Создание энтити пока не реализовано.".into());
+                        }
+                    }
+                }
+                ui.separator();
+                ui.label("Сетка");
+                ui.add(egui::DragValue::new(&mut app.grid).range(1.0..=512.0).speed(1.0));
+            });
+        });
+
+    egui::SidePanel::right("hammer_properties")
+        .resizable(true)
+        .default_width(238.0)
+        .show(ctx, |ui| {
+            ui.heading("Текстура");
+            if let Some(index) = app.selected {
+                if let Some(brush) = app.brushes.get_mut(index) {
+                    ui.label("Текущий материал");
+                    ui.text_edit_singleline(&mut brush.material);
+                    for material in [
+                        "DEV/DEV_MEASUREGENERIC01",
+                        "TOOLS/TOOLSNODRAW",
+                        "TOOLS/TOOLSSKYBOX",
+                    ] {
+                        if ui.selectable_label(brush.material.eq_ignore_ascii_case(material), material).clicked() {
+                            brush.material = material.to_string();
+                        }
+                    }
+                    ui.separator();
+                    ui.heading("Свойства браша");
+                    ui.label(format!("Индекс: {}", index + 1));
+                    ui.label(format!("Мин: {:.0} {:.0} {:.0}", brush.min.x, brush.min.y, brush.min.z));
+                    ui.label(format!("Макс: {:.0} {:.0} {:.0}", brush.max.x, brush.max.y, brush.max.z));
+                    ui.label(format!(
+                        "Размер: {:.0} × {:.0} × {:.0}",
+                        (brush.max.x - brush.min.x).abs(),
+                        (brush.max.y - brush.min.y).abs(),
+                        (brush.max.z - brush.min.z).abs()
+                    ));
+                }
+            } else {
+                ui.label("Объект не выбран");
+                ui.separator();
+                ui.label("Выберите браш в окне проекции.");
+            }
+            ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
+                ui.label(format!("Объектов: {}", app.brushes.len()));
+            });
+        });
+
     egui::CentralPanel::default().show(ctx, |ui| {
         let available = ui.available_size();
         let gap = 6.0;
@@ -195,6 +265,12 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
                                 app.camera.position.x += movement.x / length * speed;
                                 app.camera.position.y += movement.y / length * speed;
                                 app.camera.position.z += movement.z / length * speed;
+                            }
+                        }
+
+                        if response.clicked_by(egui::PointerButton::Primary) {
+                            if let Some(pointer) = response.interact_pointer_pos() {
+                                app.selected = renderer::pick_3d(rect, pointer, &app.brushes, app.camera);
                             }
                         }
                     } else {
