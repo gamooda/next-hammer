@@ -402,7 +402,7 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
                                 app.selected = Some(created);
                                 app.brush_create = Some((created, axis, world));
                             }
-                        } else if response.drag_started_by(egui::PointerButton::Primary) {
+                        } else if response.drag_started_by(egui::PointerButton::Primary) && app.active_tool == 0 {
                             if let Some(pointer) = response.interact_pointer_pos() {
                                 let selected = app.selected.filter(|selected| *selected < app.brushes.len());
                                 let mut target = None;
