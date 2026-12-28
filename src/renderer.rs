@@ -1,5 +1,10 @@
-use crate::{viewport::Camera, Brush, Vec3};
-use egui::{Color32, Painter, Pos2, Rect, Stroke};
+use crate::{viewport::Camera, AppConfig, Brush, Vec3};
+use egui::{Color32, Painter, Pos2, Rect, Stroke, TextureHandle};
+use std::{
+    collections::{HashMap, HashSet},
+    fs,
+    path::{Component, Path, PathBuf},
+};
 
 fn basis(camera: Camera) -> (Vec3, Vec3, Vec3) {
     let (sy, cy) = camera.yaw.sin_cos();
@@ -89,7 +94,131 @@ pub fn pick_3d(rect: Rect, pointer: Pos2, brushes: &[Brush], camera: Camera) -> 
     selected
 }
 
-pub fn draw_3d(p: &Painter, rect: Rect, brushes: &[Brush], selected: Option<usize>, camera: Camera) {
+fn material_path(material: &str) -> Option<PathBuf> {
+    let normalized = material.replace('\\', "/").trim_matches('/').to_string();
+    let mut path = PathBuf::new();
+    for component in Path::new(&normalized).components() {
+        match component {
+            Component::Normal(value) => path.push(value),
+            _ => return None,
+        }
+    }
+    path.set_extension("vtf");
+    Some(path)
+}
+
+fn collect_vpk_paths(directory: &Path, depth: usize, output: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(directory) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_file() {
+            if path.file_name().and_then(|name| name.to_str())
+                .map(|name| name.to_ascii_lowercase().ends_with("_dir.vpk"))
+                .unwrap_or(false)
+            {
+                output.push(path);
+            }
+        } else if depth > 0 && path.is_dir() {
+            collect_vpk_paths(&path, depth - 1, output);
+        }
+    }
+}
+
+fn read_vpk_entry(directory_path: &Path, directory_bytes: &[u8], entry: &vformats::vpk::VpkEntry<'_>) -> Option<Vec<u8>> {
+    use vformats::vpk::VpkLocation;
+    let chunk = match entry.location {
+        VpkLocation::InDirectory { offset, len } => {
+            let start = usize::try_from(offset).ok()?;
+            let end = start.checked_add(usize::try_from(len).ok()?)?;
+            directory_bytes.get(start..end)?.to_vec()
+        }
+        VpkLocation::InArchive { archive, offset, len } => {
+            let directory_name = directory_path.file_name()?.to_str()?;
+            let archive_name = vformats::vpk::sibling_archive_name(directory_name, archive)?;
+            let archive_bytes = fs::read(directory_path.parent()?.join(archive_name)).ok()?;
+            let start = usize::try_from(offset).ok()?;
+            let end = start.checked_add(usize::try_from(len).ok()?)?;
+            archive_bytes.get(start..end)?.to_vec()
+        }
+    };
+    Some(entry.assemble(&chunk))
+}
+
+fn load_vtf_bytes(game_dir: &Path, material: &str) -> Option<Vec<u8>> {
+    let relative = material_path(material)?;
+    let loose = game_dir.join("materials").join(&relative);
+    if let Ok(bytes) = fs::read(loose) {
+        return Some(bytes);
+    }
+    let mut archives = Vec::new();
+    collect_vpk_paths(game_dir, 3, &mut archives);
+    for archive in archives {
+        let bytes = fs::read(&archive).ok()?;
+        let limits = vformats::Limits::default();
+        let directory = vformats::vpk::parse(&bytes, &limits).ok()?;
+        let target = format!("materials/{}", relative.to_string_lossy().replace('\\', "/"));
+        if let Some(entry) = directory.entries().iter().find(|entry| entry.path.eq_ignore_ascii_case(&target)) {
+            if let Some(payload) = read_vpk_entry(&archive, &bytes, entry) {
+                return Some(payload);
+            }
+        }
+    }
+    None
+}
+
+pub fn load_textures(
+    ctx: &egui::Context,
+    brushes: &[Brush],
+    config: &AppConfig,
+    textures: &mut HashMap<String, TextureHandle>,
+    missing: &mut HashSet<String>,
+) {
+    let game_dir = crate::compiler::find_game_directory(&config.gmod)
+        .or_else(|| crate::compiler::find_game_directory(&config.vbsp));
+    let Some(game_dir) = game_dir else {
+        return;
+    };
+    for brush in brushes {
+        let key = brush.material.to_ascii_lowercase();
+        if textures.contains_key(&key) || missing.contains(&key) {
+            continue;
+        }
+        let Some(bytes) = load_vtf_bytes(&game_dir, &brush.material) else {
+            missing.insert(key);
+            continue;
+        };
+        let limits = vformats::Limits::default();
+        let Ok(vtf) = vformats::vtf::parse(&bytes, &limits) else {
+            missing.insert(key);
+            continue;
+        };
+        let Ok(image) = vtf.decode_rgba(0, 0, 0, &limits) else {
+            missing.insert(key);
+            continue;
+        };
+        let color_image = egui::ColorImage::from_rgba_unmultiplied(
+            [image.width as usize, image.height as usize],
+            &image.rgba,
+        );
+        let texture = ctx.load_texture(
+            format!("source-material-{key}"),
+            color_image,
+            egui::TextureOptions::LINEAR,
+        );
+        textures.insert(key, texture);
+    }
+}
+
+pub fn draw_3d(
+    p: &Painter,
+    rect: Rect,
+    brushes: &[Brush],
+    selected: Option<usize>,
+    camera: Camera,
+    textures: &HashMap<String, TextureHandle>,
+) {
     p.rect_filled(rect, 0.0, Color32::from_rgb(25, 29, 36));
 
     let axis_length = 512.0;
@@ -137,13 +266,37 @@ pub fn draw_3d(p: &Painter, rect: Rect, brushes: &[Brush], selected: Option<usiz
                 } else {
                     shades[face_index]
                 };
-                polygons.push((depth, index, projected, fill));
+                let texture = textures.get(&brush.material.to_ascii_lowercase());
+                polygons.push((depth, index, projected, fill, texture.map(|value| value.id())));
             }
         }
     }
     polygons.sort_by(|a, b| b.0.total_cmp(&a.0));
-    for (_, index, points, fill) in polygons {
-        p.add(egui::Shape::convex_polygon(points, fill, Stroke::new(0.7, Color32::from_rgb(18, 22, 28))));
+    for (_, index, points, fill, texture_id) in polygons {
+        if let Some(texture_id) = texture_id {
+            let mut mesh = egui::Mesh::with_texture(texture_id);
+            let uv = [
+                egui::pos2(0.0, 0.0),
+                egui::pos2(1.0, 0.0),
+                egui::pos2(1.0, 1.0),
+                egui::pos2(0.0, 1.0),
+            ];
+            for corner in 0..4 {
+                mesh.vertices.push(egui::epaint::Vertex {
+                    pos: points[corner],
+                    uv: uv[corner],
+                    color: Color32::WHITE,
+                });
+            }
+            mesh.indices.extend_from_slice(&[0, 1, 2, 0, 2, 3]);
+            p.add(egui::Shape::mesh(mesh));
+        } else {
+            p.add(egui::Shape::convex_polygon(
+                points,
+                fill,
+                Stroke::new(0.7, Color32::from_rgb(18, 22, 28)),
+            ));
+        }
         if Some(index) == selected {
             let brush = &brushes[index];
             let points = corners(brush);
