@@ -228,6 +228,10 @@ pub fn save(brushes: &[Brush]) -> String {
         out.push_str(" }\n");
     }
 
-    out.push_str("}\ncameras\n{\n \"activecamera\" \"-1\"\n}\ncordon\n{\n \"mins\" \"(-1024 -1024 -1024)\"\n \"maxs\" \"(1024 1024 1024)\"\n \"active\" \"0\"\n}\n");
+    out.push_str(&format!(
+        "}}\nentity\n{{\n \"id\" \"{}\"\n \"classname\" \"info_player_start\"\n \"origin\" \"0 0 16\"\n \"angles\" \"0 0 0\"\n}}\n",
+        next_id
+    ));
+    out.push_str("cameras\n{\n \"activecamera\" \"-1\"\n}\ncordon\n{\n \"mins\" \"(-1024 -1024 -1024)\"\n \"maxs\" \"(1024 1024 1024)\"\n \"active\" \"0\"\n}\n");
     out
 }
