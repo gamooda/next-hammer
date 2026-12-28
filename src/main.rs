@@ -20,6 +20,12 @@ pub struct Brush {
     pub min: Vec3,
     pub max: Vec3,
     pub material: String,
+    #[serde(default)]
+    pub face_materials: Vec<String>,
+    #[serde(default)]
+    pub u_axes: Vec<[f32; 4]>,
+    #[serde(default)]
+    pub v_axes: Vec<[f32; 4]>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -42,6 +48,7 @@ pub struct EditorApp {
     pub entities: Vec<Entity>,
     pub entity_class: String,
     pub selected: Option<usize>,
+    pub selected_face: Option<usize>,
     pub camera: viewport::Camera,
     pub views_2d: [viewport::View2D; 3],
     pub brush_drag: Option<viewport::BrushDrag>,
@@ -62,12 +69,12 @@ pub struct EditorApp {
 pub fn default_brushes() -> Vec<Brush> {
     let material = "DEV/DEV_MEASUREGENERIC01".to_string();
     vec![
-        Brush { min: Vec3 { x: -256.0, y: -256.0, z: -16.0 }, max: Vec3 { x: 256.0, y: 256.0, z: 0.0 }, material: material.clone() },
+        Brush { min: Vec3 { x: -256.0, y: -256.0, z: -16.0 }, max: Vec3 { x: 256.0, y: 256.0, z: 0.0 }, material: material.clone(), face_materials: Vec::new(), u_axes: Vec::new(), v_axes: Vec::new() },
         Brush { min: Vec3 { x: -256.0, y: -256.0, z: 256.0 }, max: Vec3 { x: 256.0, y: 256.0, z: 272.0 }, material: material.clone() },
         Brush { min: Vec3 { x: -256.0, y: -256.0, z: 0.0 }, max: Vec3 { x: -240.0, y: 256.0, z: 256.0 }, material: material.clone() },
         Brush { min: Vec3 { x: 240.0, y: -256.0, z: 0.0 }, max: Vec3 { x: 256.0, y: 256.0, z: 256.0 }, material: material.clone() },
         Brush { min: Vec3 { x: -240.0, y: -256.0, z: 0.0 }, max: Vec3 { x: 240.0, y: -240.0, z: 256.0 }, material: material.clone() },
-        Brush { min: Vec3 { x: -240.0, y: 240.0, z: 0.0 }, max: Vec3 { x: 240.0, y: 256.0, z: 256.0 }, material },
+        Brush { min: Vec3 { x: -240.0, y: 240.0, z: 0.0 }, max: Vec3 { x: 240.0, y: 256.0, z: 256.0 }, material, face_materials: Vec::new(), u_axes: Vec::new(), v_axes: Vec::new() },
     ]
 }
 
@@ -78,6 +85,7 @@ impl Default for EditorApp {
             entities: vec![Entity { classname: "info_player_start".into(), origin: Vec3 { x: 0.0, y: 0.0, z: 16.0 } }],
             entity_class: "info_player_start".into(),
             selected: Some(0),
+            selected_face: None,
             camera: viewport::Camera::default(),
             views_2d: [viewport::View2D::default(); 3],
             brush_drag: None,
