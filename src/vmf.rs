@@ -253,6 +253,9 @@ pub fn load(input: &str) -> Result<Vec<Brush>, String> {
             index += 1;
         }
     }
+    if brushes.is_empty() {
+        return Err("В VMF не найдено ни одного корректного world solid.".into());
+    }
     Ok(brushes)
 }
 
