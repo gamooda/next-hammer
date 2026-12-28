@@ -243,3 +243,39 @@ pub fn save(brushes: &[Brush], entities: &[Entity]) -> String {
     out.push_str("cameras\n{\n \"activecamera\" \"-1\"\n}\ncordon\n{\n \"mins\" \"(-1024 -1024 -1024)\"\n \"maxs\" \"(1024 1024 1024)\"\n \"active\" \"0\"\n}\n");
     out
 }
+
+pub fn load_entities(input: &str) -> Vec<Entity> {
+    let tokens = tokenize(input);
+    let mut entities = Vec::new();
+    let mut i = 0;
+    while i + 1 < tokens.len() {
+        if matches!(&tokens[i], Token::Word(key) if key == "entity") && matches!(tokens.get(i + 1), Some(Token::Open)) {
+            let mut depth = 1;
+            let mut j = i + 2;
+            let mut classname = String::new();
+            let mut origin = Vec3 { x: 0.0, y: 0.0, z: 0.0 };
+            while j < tokens.len() && depth > 0 {
+                match &tokens[j] {
+                    Token::Open => depth += 1,
+                    Token::Close => depth -= 1,
+                    Token::Word(key) if key == "classname" => {
+                        if let Some(Token::Word(value)) = tokens.get(j + 1) { classname = value.clone(); }
+                    }
+                    Token::Word(key) if key == "origin" => {
+                        if let Some(Token::Word(value)) = tokens.get(j + 1) {
+                            let values = value.split_whitespace().filter_map(|part| part.parse::<f32>().ok()).collect::<Vec<_>>();
+                            if values.len() >= 3 { origin = Vec3 { x: values[0], y: values[1], z: values[2] }; }
+                        }
+                    }
+                    _ => {}
+                }
+                j += 1;
+            }
+            if !classname.is_empty() { entities.push(Entity { classname, origin }); }
+            i = j;
+        } else {
+            i += 1;
+        }
+    }
+    entities
+}
