@@ -39,7 +39,6 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
             app.logs.push("Компиляция запущена.".into());
         } else { app.logs.push("Сначала сохраните карту.".into()); }
     }
-    if ctx.input(|i|i.key_pressed(egui::Key::Open)) { }
 
     egui::CentralPanel::default().show(ctx,|ui| {
         let available=ui.available_size();
