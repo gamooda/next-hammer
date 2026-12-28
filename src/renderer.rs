@@ -281,7 +281,7 @@ pub fn draw_3d(
                 y: edge_a.z * edge_b.x - edge_a.x * edge_b.z,
                 z: edge_a.x * edge_b.y - edge_a.y * edge_b.x,
             };
-            if dot(normal, sub(camera.position, center)) <= 0.0 {
+            if dot(normal, sub(camera.position, center)) >= 0.0 {
                 continue;
             }
             let depth = dot(sub(center, camera.position), basis(camera).0);
