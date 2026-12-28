@@ -14,6 +14,12 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
     );
 
     if !ctx.wants_keyboard_input() {
+        if ctx.input(|input| input.key_pressed(egui::Key::OpenBracket)) {
+            app.grid = (app.grid * 0.5).max(1.0);
+        }
+        if ctx.input(|input| input.key_pressed(egui::Key::CloseBracket)) {
+            app.grid = (app.grid * 2.0).min(512.0);
+        }
         let copy = ctx.input(|input| input.modifiers.command && input.key_pressed(egui::Key::C));
         let paste = ctx.input(|input| input.modifiers.command && input.key_pressed(egui::Key::V));
         if copy {
@@ -233,22 +239,22 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
                     );
 
                     if index == 0 {
-                        renderer::draw_3d(&painter, rect, &app.brushes, app.selected, app.camera, &app.textures);
+                        renderer::draw_3d(&painter, rect, &app.brushes, app.selected, app.selected_face, app.camera, &app.textures);
 
-                        if response.drag_started_by(egui::PointerButton::Secondary)
+                        if app.active_tool == 1 && (response.drag_started_by(egui::PointerButton::Secondary)
                             || (response.hovered()
-                                && ctx.input(|input| input.pointer.button_pressed(egui::PointerButton::Secondary)))
+                                && ctx.input(|input| input.pointer.button_pressed(egui::PointerButton::Secondary))))
                         {
                             response.request_focus();
                         }
 
-                        if response.dragged_by(egui::PointerButton::Secondary) {
+                        if app.active_tool == 1 && response.dragged_by(egui::PointerButton::Secondary) {
                             let delta = ctx.input(|input| input.pointer.delta());
                             app.camera.yaw += delta.x * 0.008;
                             app.camera.pitch = (app.camera.pitch - delta.y * 0.008).clamp(-1.50, 1.50);
                         }
 
-                        if response.has_focus()
+                        if app.active_tool == 1 && response.has_focus()
                             && ctx.input(|input| input.pointer.button_down(egui::PointerButton::Secondary))
                         {
                             let (forward, right, vertical, delta_time) = ctx.input(|input| {
@@ -311,9 +317,15 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
                             }
                         }
 
-                        if response.clicked_by(egui::PointerButton::Primary) {
+                        if response.clicked_by(egui::PointerButton::Primary) && (app.active_tool == 0 || app.active_tool == 4) {
                             if let Some(pointer) = response.interact_pointer_pos() {
-                                app.selected = renderer::pick_3d(rect, pointer, &app.brushes, app.camera);
+                                if let Some((brush, face)) = renderer::pick_3d(rect, pointer, &app.brushes, app.camera) {
+                                    app.selected = Some(brush);
+                                    app.selected_face = if app.active_tool == 4 { Some(face) } else { None };
+                                } else {
+                                    app.selected = None;
+                                    app.selected_face = None;
+                                }
                             }
                         }
                     } else {
@@ -519,7 +531,7 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
                                 app.entities.push(crate::Entity { classname: app.entity_class.clone(), origin });
                                 app.logs.push(format!("Энтити {} создана.", app.entity_class));
                             }
-                        } else if response.clicked_by(egui::PointerButton::Primary) && app.brush_drag.is_none() {
+                        } else if response.clicked_by(egui::PointerButton::Primary) && app.brush_drag.is_none() && app.active_tool == 0 {
                             if let Some(pointer) = response.interact_pointer_pos() {
                                 app.selected = app.brushes.iter().enumerate().rev().find_map(|(brush_index, brush)| {
                                     if brush_rect(brush, rect, view, axis).contains(pointer) {
