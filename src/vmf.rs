@@ -35,49 +35,50 @@ fn tokenize(input: &str) -> Vec<Token> {
     out
 }
 
-fn parse_vec3(s: &str) -> Option<Vec3> {
-    let n: Vec<f32> = s.split_whitespace().filter_map(|v| v.parse().ok()).collect();
-    if n.len() == 3 { Some(Vec3 { x:n[0], y:n[1], z:n[2] }) } else { None }
-}
-
 pub fn load(input: &str) -> Result<Vec<Brush>, String> {
     let tokens = tokenize(input);
     let mut brushes = Vec::new();
     let mut i = 0;
     while i + 1 < tokens.len() {
         if let Token::Word(key) = &tokens[i] {
-            if key == "solid" && matches!(tokens[i + 1], Token::Open) {
+            if key == "solid" && matches!(tokens.get(i + 1), Some(Token::Open)) {
                 let mut depth = 1;
                 let mut j = i + 2;
-                let mut mins = Vec::new();
-                let mut maxs = Vec::new();
+                let mut points = Vec::new();
                 let mut material = "DEV/DEV_MEASUREGENERIC01".to_string();
                 while j < tokens.len() && depth > 0 {
                     match &tokens[j] {
                         Token::Open => depth += 1,
                         Token::Close => depth -= 1,
                         Token::Word(k) if k == "plane" => {
-                            if let (Some(Token::Word(v)), Some(Token::Word(_))) = (tokens.get(j+1), tokens.get(j+2)) {
-                                let nums: Vec<f32> = v.split(|c: char| !c.is_numeric() && c != '-' && c != '.').filter_map(|x| x.parse().ok()).collect();
-                                if nums.len() >= 9 {
-                                    for p in nums.chunks(3).take(3) {
-                                        mins.push(Vec3{x:p[0],y:p[1],z:p[2]});
-                                        maxs.push(Vec3{x:p[0],y:p[1],z:p[2]});
-                                    }
+                            if let Some(Token::Word(value)) = tokens.get(j + 1) {
+                                let numbers: Vec<f32> = value.split(|c: char| !c.is_numeric() && c != '-' && c != '.').filter_map(|v| v.parse().ok()).collect();
+                                for chunk in numbers.chunks(3) {
+                                    if chunk.len() == 3 { points.push(Vec3 { x: chunk[0], y: chunk[1], z: chunk[2] }); }
                                 }
                             }
                         }
                         Token::Word(k) if k == "material" => {
-                            if let Some(Token::Word(v)) = tokens.get(j+1) { material = v.clone(); }
+                            if let Some(Token::Word(value)) = tokens.get(j + 1) { material = value.clone(); }
                         }
                         _ => {}
                     }
                     j += 1;
                 }
-                if !mins.is_empty() {
-                    let min = Vec3 { x: mins.iter().map(|v|v.x).fold(f32::INFINITY,f32::min), y:mins.iter().map(|v|v.y).fold(f32::INFINITY,f32::min), z:mins.iter().map(|v|v.z).fold(f32::INFINITY,f32::min) };
-                    let max = Vec3 { x: maxs.iter().map(|v|v.x).fold(f32::NEG_INFINITY,f32::max), y:maxs.iter().map(|v|v.y).fold(f32::NEG_INFINITY,f32::max), z:maxs.iter().map(|v|v.z).fold(f32::NEG_INFINITY,f32::max) };
-                    if max.x > min.x && max.y > min.y && max.z > min.z { brushes.push(Brush { min, max, material }); }
+                if !points.is_empty() {
+                    let min = Vec3 {
+                        x: points.iter().map(|v|v.x).fold(f32::INFINITY,f32::min),
+                        y: points.iter().map(|v|v.y).fold(f32::INFINITY,f32::min),
+                        z: points.iter().map(|v|v.z).fold(f32::INFINITY,f32::min)
+                    };
+                    let max = Vec3 {
+                        x: points.iter().map(|v|v.x).fold(f32::NEG_INFINITY,f32::max),
+                        y: points.iter().map(|v|v.y).fold(f32::NEG_INFINITY,f32::max),
+                        z: points.iter().map(|v|v.z).fold(f32::NEG_INFINITY,f32::max)
+                    };
+                    if max.x > min.x && max.y > min.y && max.z > min.z {
+                        brushes.push(Brush { min, max, material });
+                    }
                 }
                 i = j;
                 continue;
