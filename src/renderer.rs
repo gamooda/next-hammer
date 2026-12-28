@@ -179,6 +179,10 @@ pub fn load_textures(
             missing.insert(key);
             continue;
         };
+        if image.width == 0 || image.height == 0 || image.rgba.len() != image.width as usize * image.height as usize * 4 {
+            missing.insert(key);
+            continue;
+        }
         let color_image = egui::ColorImage::from_rgba_unmultiplied(
             [image.width as usize, image.height as usize],
             &image.rgba,
