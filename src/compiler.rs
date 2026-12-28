@@ -185,6 +185,6 @@ pub fn compile(config: AppConfig, map: PathBuf, sender: mpsc::Sender<String>) {
     });
 }
 
-pub fn save_map(brushes: &[crate::Brush], path: &Path) -> Result<(), String> {
-    fs::write(path, crate::vmf::save(brushes)).map_err(|error| error.to_string())
+pub fn save_map(brushes: &[crate::Brush], entities: &[crate::Entity], path: &Path) -> Result<(), String> {
+    fs::write(path, crate::vmf::save(brushes, entities)).map_err(|error| error.to_string())
 }
