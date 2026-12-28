@@ -81,7 +81,7 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
                             let r=egui::Rect::from_two_pos(p1,p2);
                             let color=if Some(n)==app.selected {Color32::from_rgb(205,139,64)} else {Color32::from_rgb(76,126,160)};
                             painter.rect_filled(r,0.0,Color32::from_rgba_unmultiplied(color.r(),color.g(),color.b(),65));
-                            painter.rect_stroke(r,0.0,Stroke::new(1.3,color),egui::StrokeKind::Inside);
+                            painter.rect_stroke(r,0.0,Stroke::new(1.3_f32,color),egui::StrokeKind::Inside);
                         }
                         if response.clicked() {
                             if let Some(pos)=response.interact_pointer_pos() {
@@ -94,7 +94,7 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
                             }
                         }
                     }
-                    painter.text(rect.right_bottom()-egui::vec2(10.0,8.0),egui::Align2::RIGHT_BOTTOM,if index==0 {"3D"} else {&format!("Сетка: {}",app.grid)},egui::FontId::proportional(11.0),Color32::from_gray(140));
+                    painter.text(rect.right_bottom()-egui::vec2(10.0,8.0),egui::Align2::RIGHT_BOTTOM,if index==0 {"3D".to_string()} else {format!("Сетка: {}",app.grid)},egui::FontId::proportional(11.0),Color32::from_gray(140));
                     if response.hovered() {
                         if ctx.input(|i|i.key_pressed(egui::Key::OpenBracket)){app.grid=(app.grid/2.0).max(1.0);}
                         if ctx.input(|i|i.key_pressed(egui::Key::CloseBracket)){app.grid=(app.grid*2.0).min(1024.0);}
@@ -129,9 +129,9 @@ fn draw_grid(p:&egui::Painter,rect:egui::Rect,step:f32) {
     let mut x=rect.left()+((rect.center().x-rect.left())%spacing);
     while x<rect.right(){p.line_segment([egui::pos2(x,rect.top()),egui::pos2(x,rect.bottom())],Stroke::new(0.5_f32,Color32::from_gray(43)));x+=spacing;}
     let mut y=rect.top()+((rect.center().y-rect.top())%spacing);
-    while y<rect.bottom(){p.line_segment([egui::pos2(rect.left(),y),egui::pos2(rect.right(),y)],Stroke::new(0.5,Color32::from_gray(43)));y+=spacing;}
+    while y<rect.bottom(){p.line_segment([egui::pos2(rect.left(),y),egui::pos2(rect.right(),y)],Stroke::new(0.5_f32,Color32::from_gray(43)));y+=spacing;}
     p.line_segment([egui::pos2(rect.center().x,rect.top()),egui::pos2(rect.center().x,rect.bottom())],Stroke::new(1.0_f32,Color32::from_rgb(120,65,65)));
-    p.line_segment([egui::pos2(rect.left(),rect.center().y),egui::pos2(rect.right(),rect.center().y)],Stroke::new(1.0,Color32::from_rgb(65,115,75)));
+    p.line_segment([egui::pos2(rect.left(),rect.center().y),egui::pos2(rect.right(),rect.center().y)],Stroke::new(1.0_f32,Color32::from_rgb(65,115,75)));
 }
 
 fn save(app:&mut EditorApp) {
