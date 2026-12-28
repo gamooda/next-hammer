@@ -70,10 +70,10 @@ pub fn default_brushes() -> Vec<Brush> {
     let material = "DEV/DEV_MEASUREGENERIC01".to_string();
     vec![
         Brush { min: Vec3 { x: -256.0, y: -256.0, z: -16.0 }, max: Vec3 { x: 256.0, y: 256.0, z: 0.0 }, material: material.clone(), face_materials: Vec::new(), u_axes: Vec::new(), v_axes: Vec::new() },
-        Brush { min: Vec3 { x: -256.0, y: -256.0, z: 256.0 }, max: Vec3 { x: 256.0, y: 256.0, z: 272.0 }, material: material.clone() },
-        Brush { min: Vec3 { x: -256.0, y: -256.0, z: 0.0 }, max: Vec3 { x: -240.0, y: 256.0, z: 256.0 }, material: material.clone() },
-        Brush { min: Vec3 { x: 240.0, y: -256.0, z: 0.0 }, max: Vec3 { x: 256.0, y: 256.0, z: 256.0 }, material: material.clone() },
-        Brush { min: Vec3 { x: -240.0, y: -256.0, z: 0.0 }, max: Vec3 { x: 240.0, y: -240.0, z: 256.0 }, material: material.clone() },
+        Brush { min: Vec3 { x: -256.0, y: -256.0, z: 256.0 }, max: Vec3 { x: 256.0, y: 256.0, z: 272.0 }, material: material.clone(), face_materials: Vec::new(), u_axes: Vec::new(), v_axes: Vec::new() },
+        Brush { min: Vec3 { x: -256.0, y: -256.0, z: 0.0 }, max: Vec3 { x: -240.0, y: 256.0, z: 256.0 }, material: material.clone(), face_materials: Vec::new(), u_axes: Vec::new(), v_axes: Vec::new() },
+        Brush { min: Vec3 { x: 240.0, y: -256.0, z: 0.0 }, max: Vec3 { x: 256.0, y: 256.0, z: 256.0 }, material: material.clone(), face_materials: Vec::new(), u_axes: Vec::new(), v_axes: Vec::new() },
+        Brush { min: Vec3 { x: -240.0, y: -256.0, z: 0.0 }, max: Vec3 { x: 240.0, y: -240.0, z: 256.0 }, material: material.clone(), face_materials: Vec::new(), u_axes: Vec::new(), v_axes: Vec::new() },
         Brush { min: Vec3 { x: -240.0, y: 240.0, z: 0.0 }, max: Vec3 { x: 240.0, y: 256.0, z: 256.0 }, material, face_materials: Vec::new(), u_axes: Vec::new(), v_axes: Vec::new() },
     ]
 }
