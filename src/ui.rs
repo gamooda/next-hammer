@@ -76,20 +76,21 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
                     .add_filter("Valve Map Format", &["vmf"])
                     .pick_file()
                 {
-                    match std::fs::read_to_string(&path)
-                        .map_err(|error| error.to_string())
-                        .and_then(|data| crate::vmf::load(&data))
-                    {
-                        Ok(brushes) => {
-                            app.brushes = brushes;
-                            app.selected = None;
-                            app.brush_drag = None;
-                            app.path = Some(path);
-                            app.logs.push("VMF загружен.".into());
-                        }
+                    match std::fs::read_to_string(&path) {
+                        Ok(data) => match crate::vmf::load(&data) {
+                            Ok(brushes) => {
+                                app.brushes = brushes;
+                                app.entities = crate::vmf::load_entities(&data);
+                                app.selected = None;
+                                app.brush_drag = None;
+                                app.brush_create = None;
+                                app.path = Some(path);
+                                app.logs.push("VMF загружен.".into());
+                            }
+                            Err(error) => app.logs.push(format!("Ошибка открытия VMF: {error}")),
+                        },
                         Err(error) => app.logs.push(format!("Ошибка открытия VMF: {error}")),
-                    }
-                }
+                    }                }
             }
             if ui.button("Сохранить").clicked() {
                 save(app);
