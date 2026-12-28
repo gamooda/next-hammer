@@ -274,14 +274,20 @@ pub fn draw_3d(
                 y: vertices.iter().map(|v| v.y).sum::<f32>() / 4.0,
                 z: vertices.iter().map(|v| v.z).sum::<f32>() / 4.0,
             };
+            let edge_a = sub(vertices[1], vertices[0]);
+            let edge_b = sub(vertices[2], vertices[0]);
+            let normal = Vec3 {
+                x: edge_a.y * edge_b.z - edge_a.z * edge_b.y,
+                y: edge_a.z * edge_b.x - edge_a.x * edge_b.z,
+                z: edge_a.x * edge_b.y - edge_a.y * edge_b.x,
+            };
+            if dot(normal, sub(camera.position, center)) <= 0.0 {
+                continue;
+            }
             let depth = dot(sub(center, camera.position), basis(camera).0);
             let projected = vertices.iter().map(|v| project(*v, rect, camera)).collect::<Option<Vec<_>>>();
             if let Some(projected) = projected {
-                let fill = if Some(index) == selected {
-                    Color32::from_rgb(194, 124, 57)
-                } else {
-                    shades[face_index]
-                };
+                let fill = shades[face_index];
                 let texture = textures.get(&brush.material.to_ascii_lowercase());
                 polygons.push((depth, index, projected, fill, texture.map(|value| value.id())));
             }
@@ -314,19 +320,39 @@ pub fn draw_3d(
             ));
         }
         if Some(index) == selected {
-            let brush = &brushes[index];
-            let points = corners(brush);
-            let projected = points.iter().map(|v| project(*v, rect, camera)).collect::<Vec<_>>();
-            let edges = [
-                (0, 1), (1, 2), (2, 3), (3, 0),
-                (4, 5), (5, 6), (6, 7), (7, 4),
-                (0, 4), (1, 5), (2, 6), (3, 7),
-            ];
-            for (a, b) in edges {
-                if let (Some(a), Some(b)) = (projected[a], projected[b]) {
-                    p.line_segment([a, b], Stroke::new(2.0, Color32::from_rgb(255, 190, 95)));
+            p.add(egui::Shape::convex_polygon(
+                points.to_vec(),
+                Color32::from_rgba_unmultiplied(255, 72, 24, 54),
+                Stroke::NONE,
+            ));
+        }
+    }
+    if let Some(index) = selected.filter(|index| *index < brushes.len()) {
+        let points = corners(&brushes[index]);
+        let projected = points.iter().map(|v| project(*v, rect, camera)).collect::<Vec<_>>();
+        let edges = [
+            (0, 1), (1, 2), (2, 3), (3, 0),
+            (4, 5), (5, 6), (6, 7), (7, 4),
+            (0, 4), (1, 5), (2, 6), (3, 7),
+        ];
+        for (a, b) in edges {
+            if let (Some(a), Some(b)) = (projected[a], projected[b]) {
+                let delta = b - a;
+                let length = delta.length();
+                if length > 0.0 {
+                    let direction = delta / length;
+                    let mut offset = 0.0;
+                    while offset < length {
+                        let end = (offset + 6.0).min(length);
+                        p.line_segment(
+                            [a + direction * offset, a + direction * end],
+                            Stroke::new(2.0, Color32::from_rgb(255, 126, 54)),
+                        );
+                        offset += 10.0;
+                    }
                 }
             }
         }
+    }
     }
 }
