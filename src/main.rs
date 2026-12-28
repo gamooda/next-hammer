@@ -32,6 +32,19 @@ pub struct Brush {
 pub struct Entity {
     pub classname: String,
     pub origin: Vec3,
+    #[serde(default)]
+    pub properties: HashMap<String, String>,
+}
+
+pub fn make_entity(classname: String, origin: Vec3) -> Entity {
+    let mut properties = HashMap::new();
+    if classname.eq_ignore_ascii_case("light") {
+        properties.insert("_light".into(), "255 245 225 450".into());
+        properties.insert("_quadratic_attn".into(), "1".into());
+        properties.insert("_constant_attn".into(), "0".into());
+        properties.insert("_linear_attn".into(), "0".into());
+    }
+    Entity { classname, origin, properties }
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -82,7 +95,10 @@ impl Default for EditorApp {
     fn default() -> Self {
         Self {
             brushes: default_brushes(),
-            entities: vec![Entity { classname: "info_player_start".into(), origin: Vec3 { x: 0.0, y: 0.0, z: 16.0 } }],
+            entities: vec![
+                make_entity("info_player_start".into(), Vec3 { x: 0.0, y: 0.0, z: 16.0 }),
+                make_entity("light".into(), Vec3 { x: 0.0, y: 0.0, z: 208.0 }),
+            ],
             entity_class: "info_player_start".into(),
             selected: Some(0),
             selected_face: None,
