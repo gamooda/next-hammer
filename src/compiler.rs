@@ -2,8 +2,7 @@ use crate::AppConfig;
 use std::{fs, path::{Path, PathBuf}, process::Command, sync::mpsc, thread};
 
 pub fn load_config() -> AppConfig {
-    let path = config_path();
-    fs::read_to_string(path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    fs::read_to_string(config_path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
 }
 
 pub fn save_config(config: &AppConfig) {
@@ -17,9 +16,16 @@ fn config_path() -> PathBuf {
 pub fn compile(config: AppConfig, map: PathBuf, sender: mpsc::Sender<String>) {
     thread::spawn(move || {
         let bsp = map.with_extension("bsp");
-        for (label, executable) in [("VBSP",config.vbsp),("VVIS",config.vvis),("VRAD",config.vrad)] {
+        let game_dir = Path::new(&config.gmod).parent().map(Path::to_path_buf);
+        for (label, executable, input) in [
+            ("VBSP", config.vbsp.as_str(), map.as_path()),
+            ("VVIS", config.vvis.as_str(), bsp.as_path()),
+            ("VRAD", config.vrad.as_str(), bsp.as_path())
+        ] {
             if executable.trim().is_empty() { let _=sender.send(format!("{label}: не указан путь к программе")); return; }
-            let result = Command::new(&executable).arg(&map).output();
+            let mut command = Command::new(executable);
+            if let Some(dir) = &game_dir { command.arg("-game").arg(dir); }
+            let result = command.arg(input).output();
             match result {
                 Ok(output) => {
                     let _=sender.send(format!("{label}: завершено с кодом {:?}",output.status.code()));
