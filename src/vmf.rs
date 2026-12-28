@@ -139,31 +139,33 @@ fn face_index(points: &[Vec3], min: Vec3, max: Vec3) -> Option<usize> {
     if points.len() < 3 {
         return None;
     }
+    let a = Vec3 {
+        x: points[1].x - points[0].x,
+        y: points[1].y - points[0].y,
+        z: points[1].z - points[0].z,
+    };
+    let b = Vec3 {
+        x: points[2].x - points[0].x,
+        y: points[2].y - points[0].y,
+        z: points[2].z - points[0].z,
+    };
+    let normal = Vec3 {
+        x: a.y * b.z - a.z * b.y,
+        y: a.z * b.x - a.x * b.z,
+        z: a.x * b.y - a.y * b.x,
+    };
     let center = Vec3 {
         x: points.iter().map(|point| point.x).sum::<f32>() / 3.0,
         y: points.iter().map(|point| point.y).sum::<f32>() / 3.0,
         z: points.iter().map(|point| point.z).sum::<f32>() / 3.0,
     };
-    let delta = [
-        (center.x - (min.x + max.x) * 0.5).abs(),
-        (center.y - (min.y + max.y) * 0.5).abs(),
-        (center.z - (min.z + max.z) * 0.5).abs(),
-    ];
-    let axis = if delta[0] >= delta[1] && delta[0] >= delta[2] {
-        0
-    } else if delta[1] >= delta[2] {
-        1
+    if normal.x.abs() >= normal.y.abs() && normal.x.abs() >= normal.z.abs() {
+        Some(if center.x < (min.x + max.x) * 0.5 { 0 } else { 1 })
+    } else if normal.y.abs() >= normal.z.abs() {
+        Some(if center.y < (min.y + max.y) * 0.5 { 2 } else { 3 })
     } else {
-        2
-    };
-    Some(match axis {
-        0 if center.x < (min.x + max.x) * 0.5 => 0,
-        0 => 1,
-        1 if center.y < (min.y + max.y) * 0.5 => 2,
-        1 => 3,
-        2 if center.z < (min.z + max.z) * 0.5 => 4,
-        _ => 5,
-    })
+        Some(if center.z < (min.z + max.z) * 0.5 { 4 } else { 5 })
+    }
 }
 
 pub fn load(input: &str) -> Result<Vec<Brush>, String> {
