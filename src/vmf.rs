@@ -231,7 +231,7 @@ pub fn save(brushes: &[Brush], entities: &[Entity]) -> String {
     out.push_str("}\n");
     for entity in entities {
         out.push_str(&format!(
-            "entity\n{\n \"id\" \"{}\"\n \"classname\" \"{}\"\n \"origin\" \"{} {} {}\"\n \"angles\" \"0 0 0\"\n}\n",
+            "entity\n{{\n \"id\" \"{}\"\n \"classname\" \"{}\"\n \"origin\" \"{} {} {}\"\n \"angles\" \"0 0 0\"\n}}\n",
             next_id,
             entity.classname.replace('"', ""),
             number(entity.origin.x),
