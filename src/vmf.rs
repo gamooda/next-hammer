@@ -1,4 +1,4 @@
-use crate::{Brush, Vec3};
+use crate::{Brush, Entity, Vec3};
 
 #[derive(Debug)]
 enum Token {
@@ -126,7 +126,7 @@ fn plane(a: Vec3, b: Vec3, c: Vec3) -> String {
     )
 }
 
-pub fn save(brushes: &[Brush]) -> String {
+pub fn save(brushes: &[Brush], entities: &[Entity]) -> String {
     let mut out = String::from(
         "versioninfo\n{\n \"editorversion\" \"400\"\n \"editorbuild\" \"0\"\n \"mapversion\" \"1\"\n \"formatversion\" \"100\"\n \"prefab\" \"0\"\n}\nvisgroups\n{\n}\nviewsettings\n{\n \"bSnapToGrid\" \"1\"\n \"bShowGrid\" \"1\"\n \"bShowLogicalGrid\" \"0\"\n \"nGridSpacing\" \"16\"\n \"bShow3DGrid\" \"0\"\n}\nworld\n{\n \"id\" \"1\"\n \"mapversion\" \"1\"\n \"classname\" \"worldspawn\"\n \"skyname\" \"sky_day01_01\"\n",
     );
@@ -228,10 +228,18 @@ pub fn save(brushes: &[Brush]) -> String {
         out.push_str(" }\n");
     }
 
-    out.push_str(&format!(
-        "}}\nentity\n{{\n \"id\" \"{}\"\n \"classname\" \"info_player_start\"\n \"origin\" \"0 0 16\"\n \"angles\" \"0 0 0\"\n}}\n",
-        next_id
-    ));
+    out.push_str("}\n");
+    for entity in entities {
+        out.push_str(&format!(
+            "entity\n{\n \"id\" \"{}\"\n \"classname\" \"{}\"\n \"origin\" \"{} {} {}\"\n \"angles\" \"0 0 0\"\n}\n",
+            next_id,
+            entity.classname.replace('"', ""),
+            number(entity.origin.x),
+            number(entity.origin.y),
+            number(entity.origin.z),
+        ));
+        next_id += 1;
+    }
     out.push_str("cameras\n{\n \"activecamera\" \"-1\"\n}\ncordon\n{\n \"mins\" \"(-1024 -1024 -1024)\"\n \"maxs\" \"(1024 1024 1024)\"\n \"active\" \"0\"\n}\n");
     out
 }
