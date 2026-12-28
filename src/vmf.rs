@@ -399,3 +399,30 @@ pub fn load_entities(input: &str) -> Vec<Entity> {
     }
     entities
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vmf_round_trip_preserves_face_materials_axes_and_entity_keyvalues() {
+        let mut brush = crate::default_brushes().remove(0);
+        brush.face_materials = (0..6).map(|index| format!("test/material_{index}")).collect();
+        brush.u_axes = default_u_axes().to_vec();
+        brush.v_axes = default_v_axes().to_vec();
+        let entity = crate::make_entity(
+            "light".into(),
+            Vec3 { x: 12.0, y: 24.0, z: 96.0 },
+        );
+        let data = save(&[brush], &[entity]);
+        let loaded_brushes = load(&data).unwrap();
+        let loaded_entities = load_entities(&data);
+        assert_eq!(loaded_brushes.len(), 1);
+        assert_eq!(loaded_brushes[0].face_materials, (0..6).map(|index| format!("test/material_{index}")).collect::<Vec<_>>());
+        assert_eq!(loaded_brushes[0].u_axes, default_u_axes().to_vec());
+        assert_eq!(loaded_brushes[0].v_axes, default_v_axes().to_vec());
+        assert_eq!(loaded_entities.len(), 1);
+        assert_eq!(loaded_entities[0].classname, "light");
+        assert_eq!(loaded_entities[0].properties.get("_light").map(String::as_str), Some("255 245 225 450"));
+    }
+}
