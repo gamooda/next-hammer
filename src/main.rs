@@ -25,7 +25,7 @@ pub struct Brush {
     #[serde(default)]
     pub u_axes: Vec<[f32; 5]>,
     #[serde(default)]
-    pub v_axes: Vec<[f32; 4]>,
+    pub v_axes: Vec<[f32; 5]>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
