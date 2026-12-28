@@ -66,6 +66,7 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
             ui.separator();
             if ui.button("Новая карта").clicked() {
                 app.brushes = crate::default_brushes();
+                app.entities = vec![crate::Entity { classname: "info_player_start".into(), origin: Vec3 { x: 0.0, y: 0.0, z: 16.0 } }];
                 app.selected = Some(0);
                 app.brush_drag = None;
                 app.path = None;
@@ -801,7 +802,7 @@ fn save(app: &mut EditorApp) {
             .save_file()
     });
     if let Some(path) = path {
-        match compiler::save_map(&app.brushes, &path) {
+        match compiler::save_map(&app.brushes, &app.entities, &path) {
             Ok(()) => {
                 app.path = Some(path);
                 app.logs.push("Карта сохранена.".into());
