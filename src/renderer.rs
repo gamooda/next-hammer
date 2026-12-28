@@ -1,10 +1,6 @@
 use crate::{viewport::Camera, AppConfig, Brush, Vec3};
 use egui::{Color32, Painter, Pos2, Rect, Stroke, TextureHandle};
-use std::{
-    collections::{HashMap, HashSet},
-    fs,
-    path::{Component, Path, PathBuf},
-};
+use std::collections::{HashMap, HashSet};
 
 fn basis(camera: Camera) -> (Vec3, Vec3, Vec3) {
     let (sy, cy) = camera.yaw.sin_cos();
@@ -94,94 +90,34 @@ pub fn pick_3d(rect: Rect, pointer: Pos2, brushes: &[Brush], camera: Camera) -> 
     selected
 }
 
-fn material_path(material: &str) -> Option<PathBuf> {
-    let normalized = material.replace('\\', "/").trim_matches('/').to_string();
-    let mut path = PathBuf::new();
-    for component in Path::new(&normalized).components() {
-        match component {
-            Component::Normal(value) => path.push(value),
-            _ => return None,
-        }
+fn material_stem(material: &str) -> Option<String> {
+    let mut value = material.trim().replace('\\', "/");
+    while value.starts_with('/') {
+        value.remove(0);
     }
-    path.set_extension("vtf");
-    Some(path)
+    if value.to_ascii_lowercase().starts_with("materials/") {
+        value = value[10..].to_string();
+    }
+    if value.to_ascii_lowercase().ends_with(".vmt") || value.to_ascii_lowercase().ends_with(".vtf") {
+        value.truncate(value.rfind('.')?);
+    }
+    if value.is_empty() || value.split('/').any(|part| part.is_empty() || part == "." || part == "..") {
+        return None;
+    }
+    Some(value)
 }
 
-fn collect_vpk_paths(directory: &Path, depth: usize, output: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(directory) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_file() {
-            if path.file_name().and_then(|name| name.to_str())
-                .map(|name| name.to_ascii_lowercase().ends_with("_dir.vpk"))
-                .unwrap_or(false)
-            {
-                output.push(path);
-            }
-        } else if depth > 0 && path.is_dir() {
-            collect_vpk_paths(&path, depth - 1, output);
-        }
-    }
-}
-
-fn read_vpk_entry(directory_path: &Path, directory_bytes: &[u8], entry: &vformats::vpk::VpkEntry<'_>) -> Option<Vec<u8>> {
-    use vformats::vpk::VpkLocation;
-    let chunk = match entry.location {
-        VpkLocation::InDirectory { offset, len } => {
-            let start = usize::try_from(offset).ok()?;
-            let end = start.checked_add(usize::try_from(len).ok()?)?;
-            directory_bytes.get(start..end)?.to_vec()
-        }
-        VpkLocation::InArchive { archive, offset, len } => {
-            let directory_name = directory_path.file_name()?.to_str()?;
-            let archive_name = vformats::vpk::sibling_archive_name(directory_name, archive)?;
-            let archive_bytes = fs::read(directory_path.parent()?.join(archive_name)).ok()?;
-            let start = usize::try_from(offset).ok()?;
-            let end = start.checked_add(usize::try_from(len).ok()?)?;
-            archive_bytes.get(start..end)?.to_vec()
-        }
-    };
-    Some(entry.assemble(&chunk))
-}
-
-fn load_asset_bytes(game_dir: &Path, relative: &Path) -> Option<Vec<u8>> {
-    let loose = game_dir.join("materials").join(relative);
-    if let Ok(bytes) = fs::read(loose) {
-        return Some(bytes);
-    }
-    let mut archives = Vec::new();
-    collect_vpk_paths(game_dir, 3, &mut archives);
-    for archive in archives {
-        let Ok(bytes) = fs::read(&archive) else {
-            continue;
-        };
-        let limits = vformats::Limits::default();
-        let Ok(directory) = vformats::vpk::parse(&bytes, &limits) else {
-            continue;
-        };
-        let target = format!("materials/{}", relative.to_string_lossy().replace('\\', "/"));
-        if let Some(entry) = directory.entries().iter().find(|entry| entry.path.eq_ignore_ascii_case(&target)) {
-            if let Some(payload) = read_vpk_entry(&archive, &bytes, entry) {
-                return Some(payload);
-            }
-        }
-    }
-    None
-}
-
-fn load_vtf_bytes(game_dir: &Path, material: &str) -> Option<Vec<u8>> {
-    let relative = material_path(material)?;
-    let mut vmt_path = relative.clone();
-    vmt_path.set_extension("vmt");
-    let limits = vformats::Limits::default();
-    let texture_name = load_asset_bytes(game_dir, &vmt_path)
+fn load_vtf_bytes(filesystem: &source_fs::FileSystem, material: &str) -> Option<Vec<u8>> {
+    let stem = material_stem(material)?;
+    let vmt_path = format!("materials/{stem}.vmt");
+    let texture_name = filesystem
+        .read(&vmt_path, "game")
+        .ok()
         .and_then(|bytes| String::from_utf8(bytes).ok())
-        .and_then(|text| vformats::vmt::basetexture(&text, &limits))
-        .unwrap_or_else(|| material.trim_matches('/').replace('\\', "/"));
-    let texture_path = material_path(&texture_name)?;
-    load_asset_bytes(game_dir, &texture_path)
+        .and_then(|text| vformats::vmt::basetexture(&text, &vformats::Limits::default()))
+        .unwrap_or_else(|| stem.clone());
+    let texture_stem = material_stem(&texture_name)?;
+    filesystem.read(&format!("materials/{texture_stem}.vtf"), "game").ok()
 }
 
 pub fn load_textures(
@@ -191,17 +127,28 @@ pub fn load_textures(
     textures: &mut HashMap<String, TextureHandle>,
     missing: &mut HashSet<String>,
 ) {
+    let pending = brushes.iter().any(|brush| {
+        let key = brush.material.to_ascii_lowercase();
+        !textures.contains_key(&key) && !missing.contains(&key)
+    });
+    if !pending {
+        return;
+    }
     let game_dir = crate::compiler::find_game_directory(&config.gmod)
         .or_else(|| crate::compiler::find_game_directory(&config.vbsp));
     let Some(game_dir) = game_dir else {
         return;
+    };
+    let filesystem = match source_fs::create_fs(&game_dir) {
+        Ok(filesystem) => filesystem,
+        Err(_) => return,
     };
     for brush in brushes {
         let key = brush.material.to_ascii_lowercase();
         if textures.contains_key(&key) || missing.contains(&key) {
             continue;
         }
-        let Some(bytes) = load_vtf_bytes(&game_dir, &brush.material) else {
+        let Some(bytes) = load_vtf_bytes(&filesystem, &brush.material) else {
             missing.insert(key);
             continue;
         };
