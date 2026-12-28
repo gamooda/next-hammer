@@ -63,13 +63,69 @@ pub fn find_executable(folder: &Path, executable: &str) -> Option<PathBuf> {
             return Some(candidate);
         }
     }
-    find_in_directory(folder, executable, 2)
+    find_in_directory(folder, executable, 3)
+}
+
+pub fn find_game_directory(executable: &str) -> Option<PathBuf> {
+    let path = Path::new(executable);
+    let mut candidates = Vec::new();
+    if path.is_dir() {
+        candidates.push(path.to_path_buf());
+    } else if let Some(parent) = path.parent() {
+        candidates.push(parent.to_path_buf());
+    }
+    for base in candidates.clone() {
+        candidates.push(base.join("garrysmod"));
+        if let Some(parent) = base.parent() {
+            candidates.push(parent.join("garrysmod"));
+        }
+    }
+    for base in candidates {
+        let mut current = Some(base.as_path());
+        let mut depth = 0;
+        while let Some(directory) = current {
+            if directory.join("gameinfo.txt").is_file() {
+                return Some(directory.to_path_buf());
+            }
+            let nested = directory.join("garrysmod");
+            if nested.join("gameinfo.txt").is_file() {
+                return Some(nested);
+            }
+            if depth >= 8 {
+                break;
+            }
+            current = directory.parent();
+            depth += 1;
+        }
+    }
+    None
+}
+
+fn send_output(sender: &mpsc::Sender<String>, label: &str, output: std::process::Output) -> bool {
+    let _ = sender.send(format!("{label}: завершено с кодом {:?}", output.status.code()));
+    for line in String::from_utf8_lossy(&output.stdout).lines() {
+        let _ = sender.send(line.to_string());
+    }
+    for line in String::from_utf8_lossy(&output.stderr).lines() {
+        let _ = sender.send(line.to_string());
+    }
+    if !output.status.success() {
+        let _ = sender.send(format!("Компиляция остановлена: ошибка {label}"));
+        return false;
+    }
+    true
 }
 
 pub fn compile(config: AppConfig, map: PathBuf, sender: mpsc::Sender<String>) {
     thread::spawn(move || {
         let bsp = map.with_extension("bsp");
-        let game_dir = Path::new(&config.gmod).parent().map(Path::to_path_buf);
+        let game_dir = find_game_directory(&config.gmod)
+            .or_else(|| find_game_directory(&config.vbsp));
+        let Some(game_dir) = game_dir else {
+            let _ = sender.send("Не удалось найти папку Garry's Mod с gameinfo.txt. Проверьте пути к gmod.exe или vbsp.exe.".into());
+            return;
+        };
+        let _ = sender.send(format!("Папка игры: {}", game_dir.display()));
         for (label, executable, input) in [
             ("VBSP", config.vbsp.as_str(), map.as_path()),
             ("VVIS", config.vvis.as_str(), bsp.as_path()),
@@ -79,22 +135,15 @@ pub fn compile(config: AppConfig, map: PathBuf, sender: mpsc::Sender<String>) {
                 let _ = sender.send(format!("{label}: не указан путь к программе"));
                 return;
             }
-            let mut command = Command::new(executable);
-            if let Some(directory) = &game_dir {
-                command.arg("-game").arg(directory);
-            }
-            let result = command.arg(input).output();
+            let result = Command::new(executable)
+                .arg("-game")
+                .arg(&game_dir)
+                .arg(input)
+                .current_dir(&game_dir)
+                .output();
             match result {
                 Ok(output) => {
-                    let _ = sender.send(format!("{label}: завершено с кодом {:?}", output.status.code()));
-                    for line in String::from_utf8_lossy(&output.stdout).lines() {
-                        let _ = sender.send(line.to_string());
-                    }
-                    for line in String::from_utf8_lossy(&output.stderr).lines() {
-                        let _ = sender.send(line.to_string());
-                    }
-                    if !output.status.success() {
-                        let _ = sender.send(format!("Компиляция остановлена: ошибка {label}"));
+                    if !send_output(&sender, label, output) {
                         return;
                     }
                 }
@@ -104,11 +153,29 @@ pub fn compile(config: AppConfig, map: PathBuf, sender: mpsc::Sender<String>) {
                 }
             }
         }
+        if !bsp.is_file() {
+            let _ = sender.send(format!("VBSP не создал BSP: {}", bsp.display()));
+            return;
+        }
+        let maps_dir = game_dir.join("maps");
+        if let Err(error) = fs::create_dir_all(&maps_dir) {
+            let _ = sender.send(format!("Не удалось создать папку maps: {error}"));
+            return;
+        }
+        let destination = maps_dir.join(
+            bsp.file_name().unwrap_or_default()
+        );
+        if let Err(error) = fs::copy(&bsp, &destination) {
+            let _ = sender.send(format!("Не удалось скопировать BSP в {}: {error}", destination.display()));
+            return;
+        }
+        let _ = sender.send(format!("BSP скопирован: {}", destination.display()));
         let _ = sender.send(format!("Компиляция завершена: {}", bsp.display()));
         if config.launch_game && !config.gmod.trim().is_empty() {
-            let result = Command::new(config.gmod)
+            let result = Command::new(&config.gmod)
                 .args(["-dev", "-console", "+map"])
                 .arg(map.file_stem().unwrap_or_default())
+                .current_dir(&game_dir)
                 .spawn();
             let _ = sender.send(format!(
                 "Запуск игры: {}",
