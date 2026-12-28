@@ -47,6 +47,8 @@ pub struct EditorApp {
     pub active_tool: usize,
     pub textures: HashMap<String, egui::TextureHandle>,
     pub missing_textures: HashSet<String>,
+    pub clipboard: Option<Brush>,
+    pub brush_create: Option<(usize, usize, egui::Vec2)>,
 }
 
 impl Default for EditorApp {
@@ -71,6 +73,8 @@ impl Default for EditorApp {
             active_tool: 0,
             textures: HashMap::new(),
             missing_textures: HashSet::new(),
+            clipboard: None,
+            brush_create: None,
         }
     }
 }
