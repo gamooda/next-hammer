@@ -314,7 +314,7 @@ pub fn draw_3d(
             p.add(egui::Shape::mesh(mesh));
         } else {
             p.add(egui::Shape::convex_polygon(
-                points,
+                points.clone(),
                 fill,
                 Stroke::new(0.7, Color32::from_rgb(18, 22, 28)),
             ));
