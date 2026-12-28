@@ -5,6 +5,13 @@ use egui::{Color32, Sense, Stroke};
 
 pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
     ctx.set_visuals(egui::Visuals::dark());
+    renderer::load_textures(
+        ctx,
+        &app.brushes,
+        &app.config,
+        &mut app.textures,
+        &mut app.missing_textures,
+    );
 
     if !ctx.wants_keyboard_input() && ctx.input(|input| input.key_pressed(egui::Key::Delete)) {
         if let Some(index) = app.selected.take() {
@@ -190,7 +197,7 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
                     );
 
                     if index == 0 {
-                        renderer::draw_3d(&painter, rect, &app.brushes, app.selected, app.camera);
+                        renderer::draw_3d(&painter, rect, &app.brushes, app.selected, app.camera, &app.textures);
 
                         if response.drag_started_by(egui::PointerButton::Secondary)
                             || (response.hovered()
