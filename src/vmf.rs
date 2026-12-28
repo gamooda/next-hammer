@@ -1,6 +1,7 @@
 use crate::{Brush, Entity, Vec3};
+use std::collections::HashMap;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 enum Token {
     Word(String),
     Open,
@@ -8,102 +9,247 @@ enum Token {
 }
 
 fn tokenize(input: &str) -> Vec<Token> {
-    let mut out = Vec::new();
+    let mut tokens = Vec::new();
     let mut chars = input.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '{' => out.push(Token::Open),
-            '}' => out.push(Token::Close),
+    while let Some(ch) = chars.next() {
+        match ch {
+            '{' => tokens.push(Token::Open),
+            '}' => tokens.push(Token::Close),
             '"' => {
                 let mut value = String::new();
-                while let Some(ch) = chars.next() {
-                    if ch == '"' {
+                while let Some(next) = chars.next() {
+                    if next == '"' {
                         break;
                     }
-                    if ch == '\\' {
-                        if let Some(next) = chars.next() {
-                            value.push(next);
+                    if next == '\\' {
+                        if let Some(escaped) = chars.next() {
+                            value.push(escaped);
                         }
                     } else {
-                        value.push(ch);
+                        value.push(next);
                     }
                 }
-                out.push(Token::Word(value));
+                tokens.push(Token::Word(value));
             }
-            c if c.is_whitespace() => {}
-            _ => {
-                let mut value = String::from(c);
-                while let Some(&ch) = chars.peek() {
-                    if ch.is_whitespace() || ch == '{' || ch == '}' {
+            '/' if chars.peek() == Some(&'/') => {
+                chars.next();
+                while let Some(next) = chars.next() {
+                    if next == '\n' {
                         break;
                     }
-                    value.push(ch);
+                }
+            }
+            value if value.is_whitespace() => {}
+            value => {
+                let mut word = String::from(value);
+                while let Some(next) = chars.peek().copied() {
+                    if next.is_whitespace() || next == '{' || next == '}' || next == '"' {
+                        break;
+                    }
+                    word.push(next);
                     chars.next();
                 }
-                out.push(Token::Word(value));
+                tokens.push(Token::Word(word));
             }
         }
     }
-    out
+    tokens
+}
+
+fn parse_block(tokens: &[Token], open: usize) -> (HashMap<String, String>, usize) {
+    let mut values = HashMap::new();
+    if !matches!(tokens.get(open), Some(Token::Open)) {
+        return (values, open);
+    }
+    let mut depth = 1_i32;
+    let mut index = open + 1;
+    while index < tokens.len() && depth > 0 {
+        match &tokens[index] {
+            Token::Open => depth += 1,
+            Token::Close => depth -= 1,
+            Token::Word(key) if depth == 1 => {
+                if let Some(Token::Word(value)) = tokens.get(index + 1) {
+                    values.insert(key.to_ascii_lowercase(), value.clone());
+                    index += 1;
+                }
+            }
+            _ => {}
+        }
+        index += 1;
+    }
+    (values, index)
+}
+
+fn numbers(value: &str) -> Vec<f32> {
+    let mut output = Vec::new();
+    let mut current = String::new();
+    for ch in value.chars() {
+        if ch.is_ascii_digit() || matches!(ch, '-' | '+' | '.' | 'e' | 'E') {
+            current.push(ch);
+        } else if !current.is_empty() {
+            if let Ok(number) = current.parse::<f32>() {
+                output.push(number);
+            }
+            current.clear();
+        }
+    }
+    if !current.is_empty() {
+        if let Ok(number) = current.parse::<f32>() {
+            output.push(number);
+        }
+    }
+    output
+}
+
+fn axis(value: Option<&String>, fallback: [f32; 5]) -> [f32; 5] {
+    let Some(value) = value else {
+        return fallback;
+    };
+    let parsed = numbers(value);
+    if parsed.len() >= 5 && parsed[..5].iter().all(|value| value.is_finite()) {
+        [parsed[0], parsed[1], parsed[2], parsed[3], parsed[4]]
+    } else {
+        fallback
+    }
+}
+
+fn default_u_axes() -> [[f32; 5]; 6] {
+    [
+        [0.0, 1.0, 0.0, 0.0, 0.25],
+        [0.0, 1.0, 0.0, 0.0, 0.25],
+        [1.0, 0.0, 0.0, 0.0, 0.25],
+        [1.0, 0.0, 0.0, 0.0, 0.25],
+        [1.0, 0.0, 0.0, 0.0, 0.25],
+        [1.0, 0.0, 0.0, 0.0, 0.25],
+    ]
+}
+
+fn default_v_axes() -> [[f32; 5]; 6] {
+    [
+        [0.0, 0.0, -1.0, 0.0, 0.25],
+        [0.0, 0.0, -1.0, 0.0, 0.25],
+        [0.0, 0.0, -1.0, 0.0, 0.25],
+        [0.0, 0.0, -1.0, 0.0, 0.25],
+        [0.0, -1.0, 0.0, 0.0, 0.25],
+        [0.0, -1.0, 0.0, 0.0, 0.25],
+    ]
+}
+
+fn face_index(points: &[Vec3], min: Vec3, max: Vec3) -> Option<usize> {
+    if points.len() < 3 {
+        return None;
+    }
+    let center = Vec3 {
+        x: points.iter().map(|point| point.x).sum::<f32>() / 3.0,
+        y: points.iter().map(|point| point.y).sum::<f32>() / 3.0,
+        z: points.iter().map(|point| point.z).sum::<f32>() / 3.0,
+    };
+    let delta = [
+        (center.x - (min.x + max.x) * 0.5).abs(),
+        (center.y - (min.y + max.y) * 0.5).abs(),
+        (center.z - (min.z + max.z) * 0.5).abs(),
+    ];
+    let axis = if delta[0] >= delta[1] && delta[0] >= delta[2] {
+        0
+    } else if delta[1] >= delta[2] {
+        1
+    } else {
+        2
+    };
+    Some(match axis {
+        0 if center.x < (min.x + max.x) * 0.5 => 0,
+        0 => 1,
+        1 if center.y < (min.y + max.y) * 0.5 => 2,
+        1 => 3,
+        2 if center.z < (min.z + max.z) * 0.5 => 4,
+        _ => 5,
+    })
 }
 
 pub fn load(input: &str) -> Result<Vec<Brush>, String> {
     let tokens = tokenize(input);
     let mut brushes = Vec::new();
-    let mut i = 0;
-    while i + 1 < tokens.len() {
-        if let Token::Word(key) = &tokens[i] {
-            if key == "solid" && matches!(tokens.get(i + 1), Some(Token::Open)) {
-                let mut depth = 1;
-                let mut j = i + 2;
-                let mut points = Vec::new();
-                let mut material = "DEV/DEV_MEASUREGENERIC01".to_string();
-                while j < tokens.len() && depth > 0 {
-                    match &tokens[j] {
-                        Token::Open => depth += 1,
-                        Token::Close => depth -= 1,
-                        Token::Word(k) if k == "plane" => {
-                            if let Some(Token::Word(value)) = tokens.get(j + 1) {
-                                let numbers: Vec<f32> = value
-                                    .split(|c: char| !c.is_numeric() && c != '-' && c != '.' && c != 'e' && c != 'E' && c != '+')
-                                    .filter_map(|part| part.parse().ok())
-                                    .collect();
-                                for chunk in numbers.chunks(3) {
-                                    if chunk.len() == 3 {
-                                        points.push(Vec3 { x: chunk[0], y: chunk[1], z: chunk[2] });
-                                    }
-                                }
-                            }
-                        }
-                        Token::Word(k) if k == "material" => {
-                            if let Some(Token::Word(value)) = tokens.get(j + 1) {
-                                material = value.clone();
-                            }
-                        }
-                        _ => {}
+    let mut index = 0;
+    while index + 1 < tokens.len() {
+        if matches!(&tokens[index], Token::Word(key) if key.eq_ignore_ascii_case("solid"))
+            && matches!(tokens.get(index + 1), Some(Token::Open))
+        {
+            let mut depth = 1_i32;
+            let mut cursor = index + 2;
+            let mut sides = Vec::new();
+            while cursor < tokens.len() && depth > 0 {
+                match &tokens[cursor] {
+                    Token::Open => depth += 1,
+                    Token::Close => depth -= 1,
+                    Token::Word(key)
+                        if depth == 1
+                            && key.eq_ignore_ascii_case("side")
+                            && matches!(tokens.get(cursor + 1), Some(Token::Open)) =>
+                    {
+                        let (properties, next) = parse_block(&tokens, cursor + 1);
+                        sides.push(properties);
+                        cursor = next.saturating_sub(1);
                     }
-                    j += 1;
+                    _ => {}
                 }
-                if !points.is_empty() {
-                    let min = Vec3 {
-                        x: points.iter().map(|v| v.x).fold(f32::INFINITY, f32::min),
-                        y: points.iter().map(|v| v.y).fold(f32::INFINITY, f32::min),
-                        z: points.iter().map(|v| v.z).fold(f32::INFINITY, f32::min),
-                    };
-                    let max = Vec3 {
-                        x: points.iter().map(|v| v.x).fold(f32::NEG_INFINITY, f32::max),
-                        y: points.iter().map(|v| v.y).fold(f32::NEG_INFINITY, f32::max),
-                        z: points.iter().map(|v| v.z).fold(f32::NEG_INFINITY, f32::max),
-                    };
-                    if max.x > min.x && max.y > min.y && max.z > min.z {
-                        brushes.push(Brush { min, max, material });
-                    }
-                }
-                i = j;
-                continue;
+                cursor += 1;
             }
+            let mut points = Vec::new();
+            let mut parsed_sides = Vec::new();
+            for side in &sides {
+                let Some(plane) = side.get("plane") else {
+                    continue;
+                };
+                let values = numbers(plane);
+                if values.len() < 9 {
+                    continue;
+                }
+                let plane_points = values[..9]
+                    .chunks_exact(3)
+                    .map(|point| Vec3 { x: point[0], y: point[1], z: point[2] })
+                    .collect::<Vec<_>>();
+                points.extend(plane_points.iter().copied());
+                parsed_sides.push((side, plane_points));
+            }
+            if points.len() >= 18 {
+                let min = Vec3 {
+                    x: points.iter().map(|point| point.x).fold(f32::INFINITY, f32::min),
+                    y: points.iter().map(|point| point.y).fold(f32::INFINITY, f32::min),
+                    z: points.iter().map(|point| point.z).fold(f32::INFINITY, f32::min),
+                };
+                let max = Vec3 {
+                    x: points.iter().map(|point| point.x).fold(f32::NEG_INFINITY, f32::max),
+                    y: points.iter().map(|point| point.y).fold(f32::NEG_INFINITY, f32::max),
+                    z: points.iter().map(|point| point.z).fold(f32::NEG_INFINITY, f32::max),
+                };
+                if [min.x, min.y, min.z, max.x, max.y, max.z].iter().all(|value| value.is_finite())
+                    && max.x > min.x && max.y > min.y && max.z > min.z
+                {
+                    let defaults_u = default_u_axes();
+                    let defaults_v = default_v_axes();
+                    let mut face_materials = vec![String::new(); 6];
+                    let mut u_axes = defaults_u.to_vec();
+                    let mut v_axes = defaults_v.to_vec();
+                    for (side, plane_points) in parsed_sides {
+                        if let Some(face) = face_index(&plane_points, min, max) {
+                            face_materials[face] = side.get("material").cloned().unwrap_or_default();
+                            u_axes[face] = axis(side.get("uaxis"), defaults_u[face]);
+                            v_axes[face] = axis(side.get("vaxis"), defaults_v[face]);
+                        }
+                    }
+                    let material = face_materials.iter().find(|value| !value.is_empty()).cloned().unwrap_or_else(|| "DEV/DEV_MEASUREGENERIC01".into());
+                    for value in &mut face_materials {
+                        if value.is_empty() {
+                            *value = material.clone();
+                        }
+                    }
+                    brushes.push(Brush { min, max, material, face_materials, u_axes, v_axes });
+                }
+            }
+            index = cursor;
+        } else {
+            index += 1;
         }
-        i += 1;
     }
     Ok(brushes)
 }
@@ -112,8 +258,7 @@ fn number(value: f32) -> String {
     if !value.is_finite() || value.abs() < 0.00001 {
         "0".to_string()
     } else {
-        let text = format!("{value:.4}");
-        text.trim_end_matches('0').trim_end_matches('.').to_string()
+        format!("{value:.4}").trim_end_matches('0').trim_end_matches('.').to_string()
     }
 }
 
@@ -126,12 +271,28 @@ fn plane(a: Vec3, b: Vec3, c: Vec3) -> String {
     )
 }
 
+fn axis_text(axis: [f32; 5]) -> String {
+    format!(
+        "[{} {} {} {}] {}",
+        number(axis[0]),
+        number(axis[1]),
+        number(axis[2]),
+        number(axis[3]),
+        number(axis[4]),
+    )
+}
+
+fn safe_value(value: &str) -> String {
+    value.replace('\\', "/").replace('"', "")
+}
+
 pub fn save(brushes: &[Brush], entities: &[Entity]) -> String {
     let mut out = String::from(
         "versioninfo\n{\n \"editorversion\" \"400\"\n \"editorbuild\" \"0\"\n \"mapversion\" \"1\"\n \"formatversion\" \"100\"\n \"prefab\" \"0\"\n}\nvisgroups\n{\n}\nviewsettings\n{\n \"bSnapToGrid\" \"1\"\n \"bShowGrid\" \"1\"\n \"bShowLogicalGrid\" \"0\"\n \"nGridSpacing\" \"16\"\n \"bShow3DGrid\" \"0\"\n}\nworld\n{\n \"id\" \"1\"\n \"mapversion\" \"1\"\n \"classname\" \"worldspawn\"\n \"skyname\" \"sky_day01_01\"\n",
     );
-
     let mut next_id = 2_i64;
+    let default_u = default_u_axes();
+    let default_v = default_v_axes();
     for brush in brushes {
         let min = Vec3 {
             x: brush.min.x.min(brush.max.x),
@@ -143,97 +304,50 @@ pub fn save(brushes: &[Brush], entities: &[Entity]) -> String {
             y: brush.min.y.max(brush.max.y),
             z: brush.min.z.max(brush.max.z),
         };
-        if ![min.x, min.y, min.z, max.x, max.y, max.z].iter().all(|v| v.is_finite())
-            || max.x - min.x < 0.01
-            || max.y - min.y < 0.01
-            || max.z - min.z < 0.01
+        if ![min.x, min.y, min.z, max.x, max.y, max.z].iter().all(|value| value.is_finite())
+            || max.x - min.x < 0.01 || max.y - min.y < 0.01 || max.z - min.z < 0.01
         {
             continue;
         }
-
         let x0 = min.x;
         let y0 = min.y;
         let z0 = min.z;
         let x1 = max.x;
         let y1 = max.y;
         let z1 = max.z;
-
-        let faces = [
-            (
-                plane(
-                    Vec3 { x: x0, y: y0, z: z0 },
-                    Vec3 { x: x0, y: y1, z: z0 },
-                    Vec3 { x: x0, y: y1, z: z1 },
-                ),
-                "[0 1 0 0] 0.25",
-                "[0 0 -1 0] 0.25",
-            ),
-            (
-                plane(
-                    Vec3 { x: x1, y: y1, z: z0 },
-                    Vec3 { x: x1, y: y0, z: z0 },
-                    Vec3 { x: x1, y: y0, z: z1 },
-                ),
-                "[0 1 0 0] 0.25",
-                "[0 0 -1 0] 0.25",
-            ),
-            (
-                plane(
-                    Vec3 { x: x1, y: y0, z: z0 },
-                    Vec3 { x: x0, y: y0, z: z0 },
-                    Vec3 { x: x0, y: y0, z: z1 },
-                ),
-                "[1 0 0 0] 0.25",
-                "[0 0 -1 0] 0.25",
-            ),
-            (
-                plane(
-                    Vec3 { x: x0, y: y1, z: z0 },
-                    Vec3 { x: x1, y: y1, z: z0 },
-                    Vec3 { x: x1, y: y1, z: z1 },
-                ),
-                "[1 0 0 0] 0.25",
-                "[0 0 -1 0] 0.25",
-            ),
-            (
-                plane(
-                    Vec3 { x: x0, y: y1, z: z0 },
-                    Vec3 { x: x0, y: y0, z: z0 },
-                    Vec3 { x: x1, y: y0, z: z0 },
-                ),
-                "[1 0 0 0] 0.25",
-                "[0 -1 0 0] 0.25",
-            ),
-            (
-                plane(
-                    Vec3 { x: x0, y: y0, z: z1 },
-                    Vec3 { x: x0, y: y1, z: z1 },
-                    Vec3 { x: x1, y: y1, z: z1 },
-                ),
-                "[1 0 0 0] 0.25",
-                "[0 -1 0 0] 0.25",
-            ),
+        let planes = [
+            plane(Vec3 { x: x0, y: y0, z: z0 }, Vec3 { x: x0, y: y1, z: z0 }, Vec3 { x: x0, y: y1, z: z1 }),
+            plane(Vec3 { x: x1, y: y1, z: z0 }, Vec3 { x: x1, y: y0, z: z0 }, Vec3 { x: x1, y: y0, z: z1 }),
+            plane(Vec3 { x: x1, y: y0, z: z0 }, Vec3 { x: x0, y: y0, z: z0 }, Vec3 { x: x0, y: y0, z: z1 }),
+            plane(Vec3 { x: x0, y: y1, z: z0 }, Vec3 { x: x1, y: y1, z: z0 }, Vec3 { x: x1, y: y1, z: z1 }),
+            plane(Vec3 { x: x0, y: y1, z: z0 }, Vec3 { x: x0, y: y0, z: z0 }, Vec3 { x: x1, y: y0, z: z0 }),
+            plane(Vec3 { x: x0, y: y0, z: z1 }, Vec3 { x: x0, y: y1, z: z1 }, Vec3 { x: x1, y: y1, z: z1 }),
         ];
-
         let solid_id = next_id;
         next_id += 1;
         out.push_str(&format!(" solid\n {{\n  \"id\" \"{}\"\n", solid_id));
-        for (face, (plane_text, uaxis, vaxis)) in faces.iter().enumerate() {
+        for face in 0..6 {
+            let material = brush.face_materials.get(face).filter(|value| !value.is_empty()).unwrap_or(&brush.material);
+            let u = brush.u_axes.get(face).copied().unwrap_or(default_u[face]);
+            let v = brush.v_axes.get(face).copied().unwrap_or(default_v[face]);
             out.push_str(&format!(
-                "  side\n  {{\n   \"id\" \"{}\"\n   \"plane\" \"{}\"\n   \"material\" \"DEV/DEV_MEASUREGENERIC01\"\n   \"uaxis\" \"{}\"\n   \"vaxis\" \"{}\"\n   \"rotation\" \"0\"\n   \"lightmapscale\" \"16\"\n   \"smoothing_groups\" \"0\"\n  }}\n",
-                next_id, plane_text, uaxis, vaxis,
+                "  side\n  {{\n   \"id\" \"{}\"\n   \"plane\" \"{}\"\n   \"material\" \"{}\"\n   \"uaxis\" \"{}\"\n   \"vaxis\" \"{}\"\n   \"rotation\" \"0\"\n   \"lightmapscale\" \"16\"\n   \"smoothing_groups\" \"0\"\n  }}\n",
+                next_id,
+                planes[face],
+                safe_value(material),
+                axis_text(u),
+                axis_text(v),
             ));
             next_id += 1;
         }
         out.push_str(" }\n");
     }
-
     out.push_str("}\n");
     for entity in entities {
         out.push_str(&format!(
             "entity\n{{\n \"id\" \"{}\"\n \"classname\" \"{}\"\n \"origin\" \"{} {} {}\"\n \"angles\" \"0 0 0\"\n}}\n",
             next_id,
-            entity.classname.replace('"', ""),
+            safe_value(&entity.classname),
             number(entity.origin.x),
             number(entity.origin.y),
             number(entity.origin.z),
@@ -247,34 +361,24 @@ pub fn save(brushes: &[Brush], entities: &[Entity]) -> String {
 pub fn load_entities(input: &str) -> Vec<Entity> {
     let tokens = tokenize(input);
     let mut entities = Vec::new();
-    let mut i = 0;
-    while i + 1 < tokens.len() {
-        if matches!(&tokens[i], Token::Word(key) if key == "entity") && matches!(tokens.get(i + 1), Some(Token::Open)) {
-            let mut depth = 1;
-            let mut j = i + 2;
-            let mut classname = String::new();
-            let mut origin = Vec3 { x: 0.0, y: 0.0, z: 0.0 };
-            while j < tokens.len() && depth > 0 {
-                match &tokens[j] {
-                    Token::Open => depth += 1,
-                    Token::Close => depth -= 1,
-                    Token::Word(key) if key == "classname" => {
-                        if let Some(Token::Word(value)) = tokens.get(j + 1) { classname = value.clone(); }
-                    }
-                    Token::Word(key) if key == "origin" => {
-                        if let Some(Token::Word(value)) = tokens.get(j + 1) {
-                            let values = value.split_whitespace().filter_map(|part| part.parse::<f32>().ok()).collect::<Vec<_>>();
-                            if values.len() >= 3 { origin = Vec3 { x: values[0], y: values[1], z: values[2] }; }
-                        }
-                    }
-                    _ => {}
+    let mut index = 0;
+    while index + 1 < tokens.len() {
+        if matches!(&tokens[index], Token::Word(key) if key.eq_ignore_ascii_case("entity"))
+            && matches!(tokens.get(index + 1), Some(Token::Open))
+        {
+            let (properties, next) = parse_block(&tokens, index + 1);
+            if let Some(classname) = properties.get("classname") {
+                let origin = properties.get("origin").map(|value| numbers(value)).unwrap_or_default();
+                if origin.len() >= 3 {
+                    entities.push(Entity {
+                        classname: classname.clone(),
+                        origin: Vec3 { x: origin[0], y: origin[1], z: origin[2] },
+                    });
                 }
-                j += 1;
             }
-            if !classname.is_empty() { entities.push(Entity { classname, origin }); }
-            i = j;
+            index = next;
         } else {
-            i += 1;
+            index += 1;
         }
     }
     entities
