@@ -127,10 +127,10 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
 fn draw_grid(p:&egui::Painter,rect:egui::Rect,step:f32) {
     let spacing=(step*0.65).max(4.0);
     let mut x=rect.left()+((rect.center().x-rect.left())%spacing);
-    while x<rect.right(){p.line_segment([egui::pos2(x,rect.top()),egui::pos2(x,rect.bottom())],Stroke::new(0.5,Color32::from_gray(43)));x+=spacing;}
+    while x<rect.right(){p.line_segment([egui::pos2(x,rect.top()),egui::pos2(x,rect.bottom())],Stroke::new(0.5_f32,Color32::from_gray(43)));x+=spacing;}
     let mut y=rect.top()+((rect.center().y-rect.top())%spacing);
     while y<rect.bottom(){p.line_segment([egui::pos2(rect.left(),y),egui::pos2(rect.right(),y)],Stroke::new(0.5,Color32::from_gray(43)));y+=spacing;}
-    p.line_segment([egui::pos2(rect.center().x,rect.top()),egui::pos2(rect.center().x,rect.bottom())],Stroke::new(1.0,Color32::from_rgb(120,65,65)));
+    p.line_segment([egui::pos2(rect.center().x,rect.top()),egui::pos2(rect.center().x,rect.bottom())],Stroke::new(1.0_f32,Color32::from_rgb(120,65,65)));
     p.line_segment([egui::pos2(rect.left(),rect.center().y),egui::pos2(rect.right(),rect.center().y)],Stroke::new(1.0,Color32::from_rgb(65,115,75)));
 }
 
