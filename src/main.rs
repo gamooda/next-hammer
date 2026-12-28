@@ -6,7 +6,7 @@ mod vmf;
 
 use eframe::egui;
 use serde::{Deserialize, Serialize};
-use std::{path::PathBuf, sync::mpsc};
+use std::{collections::{HashMap, HashSet}, path::PathBuf, sync::mpsc};
 
 #[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub struct Vec3 {
@@ -45,6 +45,8 @@ pub struct EditorApp {
     pub logs: Vec<String>,
     pub receiver: Option<mpsc::Receiver<String>>,
     pub active_tool: usize,
+    pub textures: HashMap<String, egui::TextureHandle>,
+    pub missing_textures: HashSet<String>,
 }
 
 impl Default for EditorApp {
@@ -67,6 +69,8 @@ impl Default for EditorApp {
             logs: vec!["Редактор готов.".into()],
             receiver: None,
             active_tool: 0,
+            textures: HashMap::new(),
+            missing_textures: HashSet::new(),
         }
     }
 }
