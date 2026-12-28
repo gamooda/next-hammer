@@ -22,6 +22,12 @@ pub struct Brush {
     pub material: String,
 }
 
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Entity {
+    pub classname: String,
+    pub origin: Vec3,
+}
+
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct AppConfig {
     pub vbsp: String,
@@ -33,6 +39,8 @@ pub struct AppConfig {
 
 pub struct EditorApp {
     pub brushes: Vec<Brush>,
+    pub entities: Vec<Entity>,
+    pub entity_class: String,
     pub selected: Option<usize>,
     pub camera: viewport::Camera,
     pub views_2d: [viewport::View2D; 3],
@@ -67,6 +75,8 @@ impl Default for EditorApp {
     fn default() -> Self {
         Self {
             brushes: default_brushes(),
+            entities: vec![Entity { classname: "info_player_start".into(), origin: Vec3 { x: 0.0, y: 0.0, z: 16.0 } }],
+            entity_class: "info_player_start".into(),
             selected: Some(0),
             camera: viewport::Camera::default(),
             views_2d: [viewport::View2D::default(); 3],
