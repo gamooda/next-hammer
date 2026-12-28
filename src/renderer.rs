@@ -46,45 +46,58 @@ fn corners(brush: &Brush) -> [Vec3; 8] {
     ]
 }
 
-pub fn pick_3d(rect: Rect, pointer: Pos2, brushes: &[Brush], camera: Camera) -> Option<usize> {
+pub fn pick_3d(rect: Rect, pointer: Pos2, brushes: &[Brush], camera: Camera) -> Option<(usize, usize)> {
     if !rect.contains(pointer) {
         return None;
     }
     let (forward, right, up) = basis(camera);
     let direction = Vec3 {
-        x: forward.x + right.x * ((pointer.x - rect.center().x) / 620.0)
-            - up.x * ((pointer.y - rect.center().y) / 620.0),
-        y: forward.y + right.y * ((pointer.x - rect.center().x) / 620.0)
-            - up.y * ((pointer.y - rect.center().y) / 620.0),
-        z: forward.z + right.z * ((pointer.x - rect.center().x) / 620.0)
-            - up.z * ((pointer.y - rect.center().y) / 620.0),
+        x: forward.x + right.x * ((pointer.x - rect.center().x) / 620.0) - up.x * ((pointer.y - rect.center().y) / 620.0),
+        y: forward.y + right.y * ((pointer.x - rect.center().x) / 620.0) - up.y * ((pointer.y - rect.center().y) / 620.0),
+        z: forward.z + right.z * ((pointer.x - rect.center().x) / 620.0) - up.z * ((pointer.y - rect.center().y) / 620.0),
     };
     let mut nearest = f32::INFINITY;
     let mut selected = None;
     for (index, brush) in brushes.iter().enumerate() {
+        let bounds = [
+            (camera.position.x, direction.x, brush.min.x.min(brush.max.x), brush.min.x.max(brush.max.x), 0, 1),
+            (camera.position.y, direction.y, brush.min.y.min(brush.max.y), brush.min.y.max(brush.max.y), 2, 3),
+            (camera.position.z, direction.z, brush.min.z.min(brush.max.z), brush.min.z.max(brush.max.z), 4, 5),
+        ];
         let mut near = f32::NEG_INFINITY;
         let mut far = f32::INFINITY;
-        for (origin, direction, min, max) in [
-            (camera.position.x, direction.x, brush.min.x.min(brush.max.x), brush.min.x.max(brush.max.x)),
-            (camera.position.y, direction.y, brush.min.y.min(brush.max.y), brush.min.y.max(brush.max.y)),
-            (camera.position.z, direction.z, brush.min.z.min(brush.max.z), brush.min.z.max(brush.max.z)),
-        ] {
-            if direction.abs() < 0.00001 {
+        let mut near_face = 0;
+        let mut far_face = 0;
+        let mut valid = true;
+        for (origin, ray, min, max, min_face, max_face) in bounds {
+            if ray.abs() < 0.00001 {
                 if origin < min || origin > max {
-                    near = f32::INFINITY;
+                    valid = false;
                     break;
                 }
             } else {
-                let a = (min - origin) / direction;
-                let b = (max - origin) / direction;
-                near = near.max(a.min(b));
-                far = far.min(a.max(b));
+                let (entry, exit, entry_face, exit_face) = if ray > 0.0 {
+                    ((min - origin) / ray, (max - origin) / ray, min_face, max_face)
+                } else {
+                    ((max - origin) / ray, (min - origin) / ray, max_face, min_face)
+                };
+                if entry > near {
+                    near = entry;
+                    near_face = entry_face;
+                }
+                if exit < far {
+                    far = exit;
+                    far_face = exit_face;
+                }
             }
         }
-        let hit = if near >= 0.0 { near } else { far };
-        if far >= near && hit >= 0.0 && hit < nearest {
+        if !valid || far < near || far < 0.0 {
+            continue;
+        }
+        let (hit, face) = if near >= 0.0 { (near, near_face) } else { (far, far_face) };
+        if hit < nearest {
             nearest = hit;
-            selected = Some(index);
+            selected = Some((index, face));
         }
     }
     selected
@@ -127,8 +140,10 @@ pub fn load_textures(
     textures: &mut HashMap<String, TextureHandle>,
     missing: &mut HashSet<String>,
 ) {
-    let pending = brushes.iter().any(|brush| {
-        let key = brush.material.to_ascii_lowercase();
+    let pending = brushes.iter().flat_map(|brush| {
+        brush.face_materials.iter().chain(std::iter::once(&brush.material))
+    }).any(|material| {
+        let key = material.to_ascii_lowercase();
         !textures.contains_key(&key) && !missing.contains(&key)
     });
     if !pending {
@@ -143,12 +158,15 @@ pub fn load_textures(
         Ok(filesystem) => filesystem,
         Err(_) => return,
     };
-    for brush in brushes {
-        let key = brush.material.to_ascii_lowercase();
+    let materials = brushes.iter().flat_map(|brush| {
+        brush.face_materials.iter().chain(std::iter::once(&brush.material))
+    }).cloned().collect::<HashSet<_>>();
+    for material in materials {
+        let key = material.to_ascii_lowercase();
         if textures.contains_key(&key) || missing.contains(&key) {
             continue;
         }
-        let Some(bytes) = load_vtf_bytes(&filesystem, &brush.material) else {
+        let Some(bytes) = load_vtf_bytes(&filesystem, &material) else {
             missing.insert(key);
             continue;
         };
@@ -168,7 +186,7 @@ pub fn load_textures(
         let texture = ctx.load_texture(
             format!("source-material-{key}"),
             color_image,
-            egui::TextureOptions::LINEAR,
+            egui::TextureOptions::LINEAR_REPEAT,
         );
         textures.insert(key, texture);
     }
