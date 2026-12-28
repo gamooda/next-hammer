@@ -18,7 +18,7 @@ pub struct Brush {
     pub material: String,
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 pub struct AppConfig {
     pub vbsp: String,
     pub vvis: String,
