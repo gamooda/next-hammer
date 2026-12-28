@@ -5,6 +5,13 @@ use egui::{Color32, Sense, Stroke};
 
 pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
     ctx.set_visuals(egui::Visuals::dark());
+    let texture_root = compiler::find_game_directory(&app.config.gmod)
+        .or_else(|| compiler::find_game_directory(&app.config.vbsp));
+    if texture_root != app.texture_root {
+        app.textures.clear();
+        app.missing_textures.clear();
+        app.texture_root = texture_root;
+    }
     renderer::load_textures(
         ctx,
         &app.brushes,
