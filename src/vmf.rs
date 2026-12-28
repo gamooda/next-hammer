@@ -1,7 +1,11 @@
 use crate::{Brush, Vec3};
 
 #[derive(Debug)]
-enum Token { Word(String), Open, Close }
+enum Token {
+    Word(String),
+    Open,
+    Close,
+}
 
 fn tokenize(input: &str) -> Vec<Token> {
     let mut out = Vec::new();
@@ -13,10 +17,16 @@ fn tokenize(input: &str) -> Vec<Token> {
             '"' => {
                 let mut value = String::new();
                 while let Some(ch) = chars.next() {
-                    if ch == '"' { break; }
+                    if ch == '"' {
+                        break;
+                    }
                     if ch == '\\' {
-                        if let Some(next) = chars.next() { value.push(next); }
-                    } else { value.push(ch); }
+                        if let Some(next) = chars.next() {
+                            value.push(next);
+                        }
+                    } else {
+                        value.push(ch);
+                    }
                 }
                 out.push(Token::Word(value));
             }
@@ -24,7 +34,9 @@ fn tokenize(input: &str) -> Vec<Token> {
             _ => {
                 let mut value = String::from(c);
                 while let Some(&ch) = chars.peek() {
-                    if ch.is_whitespace() || ch == '{' || ch == '}' { break; }
+                    if ch.is_whitespace() || ch == '{' || ch == '}' {
+                        break;
+                    }
                     value.push(ch);
                     chars.next();
                 }
@@ -52,14 +64,21 @@ pub fn load(input: &str) -> Result<Vec<Brush>, String> {
                         Token::Close => depth -= 1,
                         Token::Word(k) if k == "plane" => {
                             if let Some(Token::Word(value)) = tokens.get(j + 1) {
-                                let numbers: Vec<f32> = value.split(|c: char| !c.is_numeric() && c != '-' && c != '.').filter_map(|v| v.parse().ok()).collect();
+                                let numbers: Vec<f32> = value
+                                    .split(|c: char| !c.is_numeric() && c != '-' && c != '.' && c != 'e' && c != 'E' && c != '+')
+                                    .filter_map(|part| part.parse().ok())
+                                    .collect();
                                 for chunk in numbers.chunks(3) {
-                                    if chunk.len() == 3 { points.push(Vec3 { x: chunk[0], y: chunk[1], z: chunk[2] }); }
+                                    if chunk.len() == 3 {
+                                        points.push(Vec3 { x: chunk[0], y: chunk[1], z: chunk[2] });
+                                    }
                                 }
                             }
                         }
                         Token::Word(k) if k == "material" => {
-                            if let Some(Token::Word(value)) = tokens.get(j + 1) { material = value.clone(); }
+                            if let Some(Token::Word(value)) = tokens.get(j + 1) {
+                                material = value.clone();
+                            }
                         }
                         _ => {}
                     }
@@ -67,14 +86,14 @@ pub fn load(input: &str) -> Result<Vec<Brush>, String> {
                 }
                 if !points.is_empty() {
                     let min = Vec3 {
-                        x: points.iter().map(|v|v.x).fold(f32::INFINITY,f32::min),
-                        y: points.iter().map(|v|v.y).fold(f32::INFINITY,f32::min),
-                        z: points.iter().map(|v|v.z).fold(f32::INFINITY,f32::min)
+                        x: points.iter().map(|v| v.x).fold(f32::INFINITY, f32::min),
+                        y: points.iter().map(|v| v.y).fold(f32::INFINITY, f32::min),
+                        z: points.iter().map(|v| v.z).fold(f32::INFINITY, f32::min),
                     };
                     let max = Vec3 {
-                        x: points.iter().map(|v|v.x).fold(f32::NEG_INFINITY,f32::max),
-                        y: points.iter().map(|v|v.y).fold(f32::NEG_INFINITY,f32::max),
-                        z: points.iter().map(|v|v.z).fold(f32::NEG_INFINITY,f32::max)
+                        x: points.iter().map(|v| v.x).fold(f32::NEG_INFINITY, f32::max),
+                        y: points.iter().map(|v| v.y).fold(f32::NEG_INFINITY, f32::max),
+                        z: points.iter().map(|v| v.z).fold(f32::NEG_INFINITY, f32::max),
                     };
                     if max.x > min.x && max.y > min.y && max.z > min.z {
                         brushes.push(Brush { min, max, material });
@@ -89,24 +108,127 @@ pub fn load(input: &str) -> Result<Vec<Brush>, String> {
     Ok(brushes)
 }
 
+fn number(value: f32) -> String {
+    if !value.is_finite() || value.abs() < 0.00001 {
+        "0".to_string()
+    } else {
+        let text = format!("{value:.4}");
+        text.trim_end_matches('0').trim_end_matches('.').to_string()
+    }
+}
+
+fn plane(a: Vec3, b: Vec3, c: Vec3) -> String {
+    format!(
+        "({} {} {}) ({} {} {}) ({} {} {})",
+        number(a.x), number(a.y), number(a.z),
+        number(b.x), number(b.y), number(b.z),
+        number(c.x), number(c.y), number(c.z),
+    )
+}
+
 pub fn save(brushes: &[Brush]) -> String {
-    let mut out = String::from("versioninfo\n{\n \"editorversion\" \"400\"\n \"editorbuild\" \"0\"\n \"mapversion\" \"1\"\n \"formatversion\" \"100\"\n \"prefab\" \"0\"\n}\nworld\n{\n \"id\" \"1\"\n \"classname\" \"worldspawn\"\n");
-    for (index,b) in brushes.iter().enumerate() {
-        let x0=b.min.x; let y0=b.min.y; let z0=b.min.z; let x1=b.max.x; let y1=b.max.y; let z1=b.max.z;
-        let planes = [
-            format!("({x0} {y0} {z0}) ({x0} {y1} {z0}) ({x0} {y1} {z1})"),
-            format!("({x1} {y0} {z0}) ({x1} {y1} {z1}) ({x1} {y1} {z0})"),
-            format!("({x0} {y0} {z0}) ({x1} {y0} {z1}) ({x1} {y0} {z0})"),
-            format!("({x0} {y1} {z0}) ({x1} {y1} {z0}) ({x1} {y1} {z1})"),
-            format!("({x0} {y0} {z0}) ({x0} {y1} {z1}) ({x1} {y1} {z1})"),
-            format!("({x0} {y0} {z1}) ({x1} {y1} {z1}) ({x0} {y1} {z1})")
+    let mut out = String::from(
+        "versioninfo\n{\n \"editorversion\" \"400\"\n \"editorbuild\" \"0\"\n \"mapversion\" \"1\"\n \"formatversion\" \"100\"\n \"prefab\" \"0\"\n}\nvisgroups\n{\n}\nviewsettings\n{\n \"bSnapToGrid\" \"1\"\n \"bShowGrid\" \"1\"\n \"bShowLogicalGrid\" \"0\"\n \"nGridSpacing\" \"16\"\n \"bShow3DGrid\" \"0\"\n}\nworld\n{\n \"id\" \"1\"\n \"mapversion\" \"1\"\n \"classname\" \"worldspawn\"\n \"skyname\" \"sky_day01_01\"\n",
+    );
+
+    let mut next_id = 2_i64;
+    for brush in brushes {
+        let min = Vec3 {
+            x: brush.min.x.min(brush.max.x),
+            y: brush.min.y.min(brush.max.y),
+            z: brush.min.z.min(brush.max.z),
+        };
+        let max = Vec3 {
+            x: brush.min.x.max(brush.max.x),
+            y: brush.min.y.max(brush.max.y),
+            z: brush.min.z.max(brush.max.z),
+        };
+        if ![min.x, min.y, min.z, max.x, max.y, max.z].iter().all(|v| v.is_finite())
+            || max.x - min.x < 0.01
+            || max.y - min.y < 0.01
+            || max.z - min.z < 0.01
+        {
+            continue;
+        }
+
+        let x0 = min.x;
+        let y0 = min.y;
+        let z0 = min.z;
+        let x1 = max.x;
+        let y1 = max.y;
+        let z1 = max.z;
+
+        let faces = [
+            (
+                plane(
+                    Vec3 { x: x0, y: y0, z: z0 },
+                    Vec3 { x: x0, y: y0, z: z1 },
+                    Vec3 { x: x0, y: y1, z: z1 },
+                ),
+                "[0 1 0 0] 0.25",
+                "[0 0 -1 0] 0.25",
+            ),
+            (
+                plane(
+                    Vec3 { x: x1, y: y0, z: z0 },
+                    Vec3 { x: x1, y: y1, z: z0 },
+                    Vec3 { x: x1, y: y1, z: z1 },
+                ),
+                "[0 1 0 0] 0.25",
+                "[0 0 -1 0] 0.25",
+            ),
+            (
+                plane(
+                    Vec3 { x: x0, y: y0, z: z0 },
+                    Vec3 { x: x1, y: y0, z: z0 },
+                    Vec3 { x: x1, y: y0, z: z1 },
+                ),
+                "[1 0 0 0] 0.25",
+                "[0 0 -1 0] 0.25",
+            ),
+            (
+                plane(
+                    Vec3 { x: x0, y: y1, z: z0 },
+                    Vec3 { x: x1, y: y1, z: z1 },
+                    Vec3 { x: x1, y: y1, z: z0 },
+                ),
+                "[1 0 0 0] 0.25",
+                "[0 0 -1 0] 0.25",
+            ),
+            (
+                plane(
+                    Vec3 { x: x0, y: y0, z: z0 },
+                    Vec3 { x: x0, y: y1, z: z0 },
+                    Vec3 { x: x1, y: y1, z: z0 },
+                ),
+                "[1 0 0 0] 0.25",
+                "[0 -1 0 0] 0.25",
+            ),
+            (
+                plane(
+                    Vec3 { x: x0, y: y0, z: z1 },
+                    Vec3 { x: x1, y: y1, z: z1 },
+                    Vec3 { x: x0, y: y1, z: z1 },
+                ),
+                "[1 0 0 0] 0.25",
+                "[0 -1 0 0] 0.25",
+            ),
         ];
-        out.push_str(&format!(" solid\n {{\n  \"id\" \"{}\"\n", index+2));
-        for (side,plane) in planes.iter().enumerate() {
-            out.push_str(&format!("  side\n  {{\n   \"id\" \"{}\"\n   \"plane\" \"{}\"\n   \"material\" \"{}\"\n   \"uaxis\" \"[1 0 0 0] 0.25\"\n   \"vaxis\" \"[0 -1 0 0] 0.25\"\n   \"rotation\" \"0\"\n   \"lightmapscale\" \"16\"\n   \"smoothing_groups\" \"0\"\n  }}\n", index*6+side+2, plane, b.material));
+
+        let solid_id = next_id;
+        next_id += 1;
+        out.push_str(&format!(" solid\n {{\n  \"id\" \"{}\"\n", solid_id));
+        for (face, (plane_text, uaxis, vaxis)) in faces.iter().enumerate() {
+            out.push_str(&format!(
+                "  side\n  {{\n   \"id\" \"{}\"\n   \"plane\" \"{}\"\n   \"material\" \"DEV/DEV_MEASUREGENERIC01\"\n   \"uaxis\" \"{}\"\n   \"vaxis\" \"{}\"\n   \"rotation\" \"0\"\n   \"lightmapscale\" \"16\"\n   \"smoothing_groups\" \"0\"\n  }}\n",
+                next_id, plane_text, uaxis, vaxis,
+            ));
+            next_id += 1;
+            let _ = face;
         }
         out.push_str(" }\n");
     }
-    out.push_str("}\n");
+
+    out.push_str("}\ncameras\n{\n \"activecamera\" \"-1\"\n}\ncordon\n{\n \"mins\" \"(-1024 -1024 -1024)\"\n \"maxs\" \"(1024 1024 1024)\"\n \"active\" \"0\"\n}\n");
     out
 }

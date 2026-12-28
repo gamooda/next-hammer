@@ -9,7 +9,11 @@ use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, sync::mpsc};
 
 #[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
-pub struct Vec3 { pub x: f32, pub y: f32, pub z: f32 }
+pub struct Vec3 {
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+}
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Brush {
@@ -31,6 +35,8 @@ pub struct EditorApp {
     pub brushes: Vec<Brush>,
     pub selected: Option<usize>,
     pub camera: viewport::Camera,
+    pub views_2d: [viewport::View2D; 3],
+    pub brush_drag: Option<viewport::BrushDrag>,
     pub grid: f32,
     pub path: Option<PathBuf>,
     pub config: AppConfig,
@@ -43,9 +49,15 @@ pub struct EditorApp {
 impl Default for EditorApp {
     fn default() -> Self {
         Self {
-            brushes: vec![Brush { min: Vec3 { x: -64.0, y: -64.0, z: 0.0 }, max: Vec3 { x: 64.0, y: 64.0, z: 128.0 }, material: "DEV/DEV_MEASUREGENERIC01".into() }],
+            brushes: vec![Brush {
+                min: Vec3 { x: -64.0, y: -64.0, z: 0.0 },
+                max: Vec3 { x: 64.0, y: 64.0, z: 128.0 },
+                material: "DEV/DEV_MEASUREGENERIC01".into(),
+            }],
             selected: Some(0),
             camera: viewport::Camera::default(),
+            views_2d: [viewport::View2D::default(); 3],
+            brush_drag: None,
             grid: 16.0,
             path: None,
             config: compiler::load_config(),
@@ -67,7 +79,10 @@ impl eframe::App for EditorApp {
             match message {
                 Ok(line) => self.logs.push(line),
                 Err(mpsc::TryRecvError::Empty) => break,
-                Err(mpsc::TryRecvError::Disconnected) => { self.receiver = None; break; }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.receiver = None;
+                    break;
+                }
             }
         }
         ui::draw(self, ctx);
@@ -77,7 +92,9 @@ impl eframe::App for EditorApp {
 
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([1440.0, 900.0]).with_min_inner_size([900.0, 600.0]),
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([1440.0, 900.0])
+            .with_min_inner_size([900.0, 600.0]),
         renderer: eframe::Renderer::Wgpu,
         ..Default::default()
     };
