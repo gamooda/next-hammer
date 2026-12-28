@@ -68,6 +68,7 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
                 app.brushes = crate::default_brushes();
                 app.entities = vec![crate::Entity { classname: "info_player_start".into(), origin: Vec3 { x: 0.0, y: 0.0, z: 16.0 } }];
                 app.selected = Some(0);
+                app.selected_face = None;
                 app.brush_drag = None;
                 app.path = None;
             }
@@ -82,6 +83,7 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
                                 app.brushes = brushes;
                                 app.entities = crate::vmf::load_entities(&data);
                                 app.selected = None;
+                                app.selected_face = None;
                                 app.brush_drag = None;
                                 app.brush_create = None;
                                 app.path = Some(path);
@@ -101,6 +103,9 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
                     min: Vec3 { x: -size * 2.0, y: -size * 2.0, z: 0.0 },
                     max: Vec3 { x: size * 2.0, y: size * 2.0, z: size * 4.0 },
                     material: "DEV/DEV_MEASUREGENERIC01".into(),
+                    face_materials: Vec::new(),
+                    u_axes: Vec::new(),
+                    v_axes: Vec::new(),
                 });
                 app.selected = Some(app.brushes.len() - 1);
             }
@@ -397,7 +402,7 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
                                     1 => Vec3 { x: min.x + step, y: step, z: min.z + step },
                                     _ => Vec3 { x: step, y: min.y + step, z: min.z + step },
                                 };
-                                app.brushes.push(Brush { min, max, material: "DEV/DEV_MEASUREGENERIC01".into() });
+                                app.brushes.push(Brush { min, max, material: "DEV/DEV_MEASUREGENERIC01".into(), face_materials: Vec::new(), u_axes: Vec::new(), v_axes: Vec::new() });
                                 let created = app.brushes.len() - 1;
                                 app.selected = Some(created);
                                 app.brush_create = Some((created, axis, world));
