@@ -162,7 +162,7 @@ pub fn save(brushes: &[Brush]) -> String {
             (
                 plane(
                     Vec3 { x: x0, y: y0, z: z0 },
-                    Vec3 { x: x0, y: y0, z: z1 },
+                    Vec3 { x: x0, y: y1, z: z0 },
                     Vec3 { x: x0, y: y1, z: z1 },
                 ),
                 "[0 1 0 0] 0.25",
@@ -170,36 +170,36 @@ pub fn save(brushes: &[Brush]) -> String {
             ),
             (
                 plane(
-                    Vec3 { x: x1, y: y0, z: z0 },
                     Vec3 { x: x1, y: y1, z: z0 },
-                    Vec3 { x: x1, y: y1, z: z1 },
+                    Vec3 { x: x1, y: y0, z: z0 },
+                    Vec3 { x: x1, y: y0, z: z1 },
                 ),
                 "[0 1 0 0] 0.25",
                 "[0 0 -1 0] 0.25",
             ),
             (
                 plane(
+                    Vec3 { x: x1, y: y0, z: z0 },
+                    Vec3 { x: x0, y: y0, z: z0 },
+                    Vec3 { x: x0, y: y0, z: z1 },
+                ),
+                "[1 0 0 0] 0.25",
+                "[0 0 -1 0] 0.25",
+            ),
+            (
+                plane(
+                    Vec3 { x: x0, y: y1, z: z0 },
+                    Vec3 { x: x1, y: y1, z: z0 },
+                    Vec3 { x: x1, y: y1, z: z1 },
+                ),
+                "[1 0 0 0] 0.25",
+                "[0 0 -1 0] 0.25",
+            ),
+            (
+                plane(
+                    Vec3 { x: x0, y: y1, z: z0 },
                     Vec3 { x: x0, y: y0, z: z0 },
                     Vec3 { x: x1, y: y0, z: z0 },
-                    Vec3 { x: x1, y: y0, z: z1 },
-                ),
-                "[1 0 0 0] 0.25",
-                "[0 0 -1 0] 0.25",
-            ),
-            (
-                plane(
-                    Vec3 { x: x0, y: y1, z: z0 },
-                    Vec3 { x: x1, y: y1, z: z1 },
-                    Vec3 { x: x1, y: y1, z: z0 },
-                ),
-                "[1 0 0 0] 0.25",
-                "[0 0 -1 0] 0.25",
-            ),
-            (
-                plane(
-                    Vec3 { x: x0, y: y0, z: z0 },
-                    Vec3 { x: x0, y: y1, z: z0 },
-                    Vec3 { x: x1, y: y1, z: z0 },
                 ),
                 "[1 0 0 0] 0.25",
                 "[0 -1 0 0] 0.25",
@@ -207,8 +207,8 @@ pub fn save(brushes: &[Brush]) -> String {
             (
                 plane(
                     Vec3 { x: x0, y: y0, z: z1 },
-                    Vec3 { x: x1, y: y1, z: z1 },
                     Vec3 { x: x0, y: y1, z: z1 },
+                    Vec3 { x: x1, y: y1, z: z1 },
                 ),
                 "[1 0 0 0] 0.25",
                 "[0 -1 0 0] 0.25",
@@ -224,7 +224,6 @@ pub fn save(brushes: &[Brush]) -> String {
                 next_id, plane_text, uaxis, vaxis,
             ));
             next_id += 1;
-            let _ = face;
         }
         out.push_str(" }\n");
     }

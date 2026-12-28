@@ -2,7 +2,6 @@ use crate::{
     compiler, renderer, viewport, Brush, EditorApp, Vec3,
 };
 use egui::{Color32, Sense, Stroke};
-use std::path::Path;
 
 pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
     ctx.set_visuals(egui::Visuals::dark());
