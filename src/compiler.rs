@@ -103,9 +103,9 @@ pub fn find_game_directory(executable: &str) -> Option<PathBuf> {
 
 fn send_output(sender: &mpsc::Sender<String>, label: &str, output: std::process::Output) -> bool {
     let _ = sender.send(format!("{label}: завершено с кодом {:?}", output.status.code()));
-    for line in String::from_utf8_lossy(&output.stdout).lines()
-        .chain(String::from_utf8_lossy(&output.stderr).lines())
-    {
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    for line in stdout.lines().chain(stderr.lines()) {
         let normalized = line.trim();
         if normalized.is_empty() {
             continue;
