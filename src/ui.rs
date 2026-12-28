@@ -140,10 +140,16 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
                 for (index, label) in ["Выбор", "Камера", "Браш", "Энтити", "Текстуры"].iter().enumerate() {
                     if ui.selectable_label(app.active_tool == index, *label).clicked() {
                         app.active_tool = index;
-                        if index == 3 {
-                            app.logs.push("Создание энтити пока не реализовано.".into());
-                        }
                     }
+                }
+                if app.active_tool == 3 {
+                    egui::ComboBox::from_label("Класс")
+                        .selected_text(&app.entity_class)
+                        .show_ui(ui, |ui| {
+                            for classname in ["info_player_start", "light"] {
+                                ui.selectable_value(&mut app.entity_class, classname.to_string(), classname);
+                            }
+                        });
                 }
                 ui.separator();
                 ui.label("Сетка");
@@ -332,6 +338,13 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
 
                         draw_grid(&painter, rect, app.grid, view);
 
+                        for entity in &app.entities {
+                            let point = viewport::project_2d(entity.origin, rect, view, axis);
+                            painter.circle_filled(point, 5.0, Color32::from_rgb(230, 80, 70));
+                            painter.line_segment([point - egui::vec2(8.0, 0.0), point + egui::vec2(8.0, 0.0)], Stroke::new(1.2, Color32::WHITE));
+                            painter.line_segment([point - egui::vec2(0.0, 8.0), point + egui::vec2(0.0, 8.0)], Stroke::new(1.2, Color32::WHITE));
+                        }
+
                         for (brush_index, brush) in app.brushes.iter().enumerate() {
                             let bounds = brush_rect(brush, rect, view, axis);
                             let is_selected = Some(brush_index) == app.selected;
@@ -489,7 +502,19 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
                             }
                         }
 
-                        if response.clicked_by(egui::PointerButton::Primary) && app.brush_drag.is_none() {
+                        if response.clicked_by(egui::PointerButton::Primary) && app.active_tool == 3 {
+                            if let Some(pointer) = response.interact_pointer_pos() {
+                                let world = viewport::screen_to_world(pointer, rect, view);
+                                let step = app.grid.max(1.0);
+                                let origin = match axis {
+                                    0 => Vec3 { x: viewport::snap(world.x, step), y: viewport::snap(world.y, step), z: 16.0 },
+                                    1 => Vec3 { x: viewport::snap(world.x, step), y: 0.0, z: viewport::snap(world.y, step) },
+                                    _ => Vec3 { x: 0.0, y: viewport::snap(world.x, step), z: viewport::snap(world.y, step) },
+                                };
+                                app.entities.push(crate::Entity { classname: app.entity_class.clone(), origin });
+                                app.logs.push(format!("Энтити {} создана.", app.entity_class));
+                            }
+                        } else if response.clicked_by(egui::PointerButton::Primary) && app.brush_drag.is_none() {
                             if let Some(pointer) = response.interact_pointer_pos() {
                                 app.selected = app.brushes.iter().enumerate().rev().find_map(|(brush_index, brush)| {
                                     if brush_rect(brush, rect, view, axis).contains(pointer) {
