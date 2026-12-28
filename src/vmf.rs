@@ -347,13 +347,23 @@ pub fn save(brushes: &[Brush], entities: &[Entity]) -> String {
     out.push_str("}\n");
     for entity in entities {
         out.push_str(&format!(
-            "entity\n{{\n \"id\" \"{}\"\n \"classname\" \"{}\"\n \"origin\" \"{} {} {}\"\n \"angles\" \"0 0 0\"\n}}\n",
+            "entity\n{{\n \"id\" \"{}\"\n \"classname\" \"{}\"\n \"origin\" \"{} {} {}\"\n",
             next_id,
             safe_value(&entity.classname),
             number(entity.origin.x),
             number(entity.origin.y),
             number(entity.origin.z),
         ));
+        let mut properties = entity.properties.clone();
+        properties.remove("classname");
+        properties.remove("origin");
+        properties.entry("angles".into()).or_insert_with(|| "0 0 0".into());
+        let mut entries = properties.into_iter().collect::<Vec<_>>();
+        entries.sort_by(|a, b| a.0.cmp(&b.0));
+        for (key, value) in entries {
+            out.push_str(&format!(" \"{}\" \"{}\"\n", safe_value(&key), safe_value(&value)));
+        }
+        out.push_str("}\n");
         next_id += 1;
     }
     out.push_str("cameras\n{\n \"activecamera\" \"-1\"\n}\ncordon\n{\n \"mins\" \"(-1024 -1024 -1024)\"\n \"maxs\" \"(1024 1024 1024)\"\n \"active\" \"0\"\n}\n");
@@ -372,9 +382,13 @@ pub fn load_entities(input: &str) -> Vec<Entity> {
             if let Some(classname) = properties.get("classname") {
                 let origin = properties.get("origin").map(|value| numbers(value)).unwrap_or_default();
                 if origin.len() >= 3 {
+                    let mut entity_properties = properties.clone();
+                    entity_properties.remove("classname");
+                    entity_properties.remove("origin");
                     entities.push(Entity {
                         classname: classname.clone(),
                         origin: Vec3 { x: origin[0], y: origin[1], z: origin[2] },
+                        properties: entity_properties,
                     });
                 }
             }
