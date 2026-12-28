@@ -146,18 +146,21 @@ fn read_vpk_entry(directory_path: &Path, directory_bytes: &[u8], entry: &vformat
     Some(entry.assemble(&chunk))
 }
 
-fn load_vtf_bytes(game_dir: &Path, material: &str) -> Option<Vec<u8>> {
-    let relative = material_path(material)?;
-    let loose = game_dir.join("materials").join(&relative);
+fn load_asset_bytes(game_dir: &Path, relative: &Path) -> Option<Vec<u8>> {
+    let loose = game_dir.join("materials").join(relative);
     if let Ok(bytes) = fs::read(loose) {
         return Some(bytes);
     }
     let mut archives = Vec::new();
     collect_vpk_paths(game_dir, 3, &mut archives);
     for archive in archives {
-        let bytes = fs::read(&archive).ok()?;
+        let Ok(bytes) = fs::read(&archive) else {
+            continue;
+        };
         let limits = vformats::Limits::default();
-        let directory = vformats::vpk::parse(&bytes, &limits).ok()?;
+        let Ok(directory) = vformats::vpk::parse(&bytes, &limits) else {
+            continue;
+        };
         let target = format!("materials/{}", relative.to_string_lossy().replace('\\', "/"));
         if let Some(entry) = directory.entries().iter().find(|entry| entry.path.eq_ignore_ascii_case(&target)) {
             if let Some(payload) = read_vpk_entry(&archive, &bytes, entry) {
@@ -166,6 +169,19 @@ fn load_vtf_bytes(game_dir: &Path, material: &str) -> Option<Vec<u8>> {
         }
     }
     None
+}
+
+fn load_vtf_bytes(game_dir: &Path, material: &str) -> Option<Vec<u8>> {
+    let relative = material_path(material)?;
+    let mut vmt_path = relative.clone();
+    vmt_path.set_extension("vmt");
+    let limits = vformats::Limits::default();
+    let texture_name = load_asset_bytes(game_dir, &vmt_path)
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+        .and_then(|text| vformats::vmt::basetexture(&text, &limits))
+        .unwrap_or_else(|| material.trim_matches('/').replace('\\', "/"));
+    let texture_path = material_path(&texture_name)?;
+    load_asset_bytes(game_dir, &texture_path)
 }
 
 pub fn load_textures(
