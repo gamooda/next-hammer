@@ -43,6 +43,7 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
                 brush.max.z += offset;
                 app.brushes.push(brush);
                 app.selected = Some(app.brushes.len() - 1);
+                app.selected_face = None;
             }
         }
         if ctx.input(|input| input.key_pressed(egui::Key::Enter)) {
@@ -53,6 +54,7 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
                 if index < app.brushes.len() {
                     app.brushes.remove(index);
                     app.selected = None;
+                    app.selected_face = None;
                 }
             }
         }
@@ -69,6 +71,7 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
                 } else {
                     Some(index.min(app.brushes.len() - 1))
                 };
+                app.selected_face = None;
             }
         }
     }
@@ -124,6 +127,7 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
                     v_axes: Vec::new(),
                 });
                 app.selected = Some(app.brushes.len() - 1);
+                app.selected_face = None;
             }
             if ui.button("Настройки").clicked() {
                 app.settings_open = true;
@@ -451,6 +455,7 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
                                 app.brushes.push(Brush { min, max, material: "DEV/DEV_MEASUREGENERIC01".into(), face_materials: Vec::new(), u_axes: Vec::new(), v_axes: Vec::new() });
                                 let created = app.brushes.len() - 1;
                                 app.selected = Some(created);
+                                app.selected_face = None;
                                 app.brush_create = Some((created, axis, world));
                             }
                         } else if response.drag_started_by(egui::PointerButton::Primary) && app.active_tool == 0 {
@@ -490,6 +495,7 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
                                     }
                                 }
                                 app.selected = target;
+                                app.selected_face = None;
                                 app.brush_drag = target.map(|brush_index| {
                                     let brush = &app.brushes[brush_index];
                                     viewport::BrushDrag {
