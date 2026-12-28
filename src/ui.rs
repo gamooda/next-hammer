@@ -413,6 +413,16 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
                                     });
                                 }
 
+                                if ctx.input(|input| input.modifiers.shift) {
+                                    if let Some(index) = target {
+                                        if index < app.brushes.len() {
+                                            let duplicate = app.brushes[index].clone();
+                                            app.brushes.push(duplicate);
+                                            target = Some(app.brushes.len() - 1);
+                                            mode = viewport::BrushDragMode::Move;
+                                        }
+                                    }
+                                }
                                 app.selected = target;
                                 app.brush_drag = target.map(|brush_index| {
                                     let brush = &app.brushes[brush_index];
