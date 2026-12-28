@@ -1,0 +1,81 @@
+mod compiler;
+mod renderer;
+mod ui;
+mod viewport;
+mod vmf;
+
+use eframe::egui;
+use serde::{Deserialize, Serialize};
+use std::{fs, path::PathBuf, sync::mpsc};
+
+#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
+pub struct Vec3 { pub x: f32, pub y: f32, pub z: f32 }
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+pub struct Brush {
+    pub min: Vec3,
+    pub max: Vec3,
+    pub material: String,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+pub struct AppConfig {
+    pub vbsp: String,
+    pub vvis: String,
+    pub vrad: String,
+    pub gmod: String,
+    pub launch_game: bool,
+}
+
+pub struct EditorApp {
+    pub brushes: Vec<Brush>,
+    pub selected: Option<usize>,
+    pub camera: viewport::Camera,
+    pub grid: f32,
+    pub path: Option<PathBuf>,
+    pub config: AppConfig,
+    pub settings_open: bool,
+    pub console_open: bool,
+    pub logs: Vec<String>,
+    pub receiver: Option<mpsc::Receiver<String>>,
+}
+
+impl Default for EditorApp {
+    fn default() -> Self {
+        Self {
+            brushes: vec![Brush { min: Vec3 { x: -64.0, y: -64.0, z: 0.0 }, max: Vec3 { x: 64.0, y: 64.0, z: 128.0 }, material: "DEV/DEV_MEASUREGENERIC01".into() }],
+            selected: Some(0),
+            camera: viewport::Camera::default(),
+            grid: 16.0,
+            path: None,
+            config: compiler::load_config(),
+            settings_open: false,
+            console_open: true,
+            logs: vec!["Редактор готов.".into()],
+            receiver: None,
+        }
+    }
+}
+
+impl eframe::App for EditorApp {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        while let Some(rx) = &self.receiver {
+            match rx.try_recv() {
+                Ok(line) => self.logs.push(line),
+                Err(mpsc::TryRecvError::Empty) => break,
+                Err(mpsc::TryRecvError::Disconnected) => { self.receiver = None; break; }
+            }
+        }
+        ui::draw(self, ctx);
+        ctx.request_repaint_after(std::time::Duration::from_millis(16));
+    }
+}
+
+fn main() -> eframe::Result<()> {
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default().with_inner_size([1440.0, 900.0]).with_min_inner_size([900.0, 600.0]),
+        renderer: eframe::Renderer::Wgpu,
+        ..Default::default()
+    };
+    eframe::run_native("Next Hammer", options, Box::new(|_cc| Ok(Box::new(EditorApp::default()))))
+}
