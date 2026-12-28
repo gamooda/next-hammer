@@ -51,14 +51,22 @@ pub struct EditorApp {
     pub brush_create: Option<(usize, usize, egui::Vec2)>,
 }
 
+pub fn default_brushes() -> Vec<Brush> {
+    let material = "DEV/DEV_MEASUREGENERIC01".to_string();
+    vec![
+        Brush { min: Vec3 { x: -256.0, y: -256.0, z: -16.0 }, max: Vec3 { x: 256.0, y: 256.0, z: 0.0 }, material: material.clone() },
+        Brush { min: Vec3 { x: -256.0, y: -256.0, z: 256.0 }, max: Vec3 { x: 256.0, y: 256.0, z: 272.0 }, material: material.clone() },
+        Brush { min: Vec3 { x: -256.0, y: -256.0, z: 0.0 }, max: Vec3 { x: -240.0, y: 256.0, z: 256.0 }, material: material.clone() },
+        Brush { min: Vec3 { x: 240.0, y: -256.0, z: 0.0 }, max: Vec3 { x: 256.0, y: 256.0, z: 256.0 }, material: material.clone() },
+        Brush { min: Vec3 { x: -240.0, y: -256.0, z: 0.0 }, max: Vec3 { x: 240.0, y: -240.0, z: 256.0 }, material: material.clone() },
+        Brush { min: Vec3 { x: -240.0, y: 240.0, z: 0.0 }, max: Vec3 { x: 240.0, y: 256.0, z: 256.0 }, material },
+    ]
+}
+
 impl Default for EditorApp {
     fn default() -> Self {
         Self {
-            brushes: vec![Brush {
-                min: Vec3 { x: -64.0, y: -64.0, z: 0.0 },
-                max: Vec3 { x: 64.0, y: 64.0, z: 128.0 },
-                material: "DEV/DEV_MEASUREGENERIC01".into(),
-            }],
+            brushes: default_brushes(),
             selected: Some(0),
             camera: viewport::Camera::default(),
             views_2d: [viewport::View2D::default(); 3],
