@@ -72,7 +72,10 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
             ui.separator();
             if ui.button("Новая карта").clicked() {
                 app.brushes = crate::default_brushes();
-                app.entities = vec![crate::Entity { classname: "info_player_start".into(), origin: Vec3 { x: 0.0, y: 0.0, z: 16.0 } }];
+                app.entities = vec![
+                    crate::make_entity("info_player_start".into(), Vec3 { x: 0.0, y: 0.0, z: 16.0 }),
+                    crate::make_entity("light".into(), Vec3 { x: 0.0, y: 0.0, z: 208.0 }),
+                ];
                 app.selected = Some(0);
                 app.selected_face = None;
                 app.brush_drag = None;
@@ -549,7 +552,7 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
                                     1 => Vec3 { x: viewport::snap(world.x, step), y: 0.0, z: viewport::snap(world.y, step) },
                                     _ => Vec3 { x: 0.0, y: viewport::snap(world.x, step), z: viewport::snap(world.y, step) },
                                 };
-                                app.entities.push(crate::Entity { classname: app.entity_class.clone(), origin });
+                                app.entities.push(crate::make_entity(app.entity_class.clone(), origin));
                                 app.logs.push(format!("Энтити {} создана.", app.entity_class));
                             }
                         } else if response.clicked_by(egui::PointerButton::Primary) && app.brush_drag.is_none() && app.active_tool == 0 {
