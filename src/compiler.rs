@@ -103,11 +103,19 @@ pub fn find_game_directory(executable: &str) -> Option<PathBuf> {
 
 fn send_output(sender: &mpsc::Sender<String>, label: &str, output: std::process::Output) -> bool {
     let _ = sender.send(format!("{label}: завершено с кодом {:?}", output.status.code()));
-    for line in String::from_utf8_lossy(&output.stdout).lines() {
-        let _ = sender.send(line.to_string());
-    }
-    for line in String::from_utf8_lossy(&output.stderr).lines() {
-        let _ = sender.send(line.to_string());
+    for line in String::from_utf8_lossy(&output.stdout).lines()
+        .chain(String::from_utf8_lossy(&output.stderr).lines())
+    {
+        let normalized = line.trim();
+        if normalized.is_empty() {
+            continue;
+        }
+        let lower = normalized.to_ascii_lowercase();
+        if lower.contains("warning") || lower.contains("предупреждение") {
+            let _ = sender.send(format!("Предупреждение {label}: {normalized}"));
+        } else {
+            let _ = sender.send(normalized.to_string());
+        }
     }
     if !output.status.success() {
         let _ = sender.send(format!("Компиляция остановлена: ошибка {label}"));
@@ -119,6 +127,7 @@ fn send_output(sender: &mpsc::Sender<String>, label: &str, output: std::process:
 pub fn compile(config: AppConfig, map: PathBuf, sender: mpsc::Sender<String>) {
     thread::spawn(move || {
         let bsp = map.with_extension("bsp");
+        let prt = map.with_extension("prt");
         let game_dir = find_game_directory(&config.gmod)
             .or_else(|| find_game_directory(&config.vbsp));
         let Some(game_dir) = game_dir else {
@@ -126,35 +135,76 @@ pub fn compile(config: AppConfig, map: PathBuf, sender: mpsc::Sender<String>) {
             return;
         };
         let _ = sender.send(format!("Папка игры: {}", game_dir.display()));
-        for (label, executable, input) in [
-            ("VBSP", config.vbsp.as_str(), map.as_path()),
-            ("VVIS", config.vvis.as_str(), bsp.as_path()),
-            ("VRAD", config.vrad.as_str(), bsp.as_path()),
-        ] {
-            if executable.trim().is_empty() {
-                let _ = sender.send(format!("{label}: не указан путь к программе"));
-                return;
-            }
-            let result = Command::new(executable)
-                .arg("-game")
-                .arg(&game_dir)
-                .arg(input)
-                .current_dir(&game_dir)
-                .output();
-            match result {
-                Ok(output) => {
-                    if !send_output(&sender, label, output) {
-                        return;
-                    }
-                }
-                Err(error) => {
-                    let _ = sender.send(format!("Не удалось запустить {label}: {error}"));
+        if config.vbsp.trim().is_empty() || config.vvis.trim().is_empty() || config.vrad.trim().is_empty() {
+            let _ = sender.send("Компиляция отменена: укажите пути к VBSP, VVIS и VRAD.".into());
+            return;
+        }
+        let _ = fs::remove_file(&prt);
+        let _ = fs::remove_file(&bsp);
+        let vbsp = Command::new(&config.vbsp)
+            .arg("-game")
+            .arg(&game_dir)
+            .arg(&map)
+            .current_dir(&game_dir)
+            .output();
+        match vbsp {
+            Ok(output) => {
+                if !send_output(&sender, "VBSP", output) {
                     return;
                 }
             }
+            Err(error) => {
+                let _ = sender.send(format!("Не удалось запустить VBSP: {error}"));
+                return;
+            }
         }
         if !bsp.is_file() {
-            let _ = sender.send(format!("VBSP не создал BSP: {}", bsp.display()));
+            let _ = sender.send(format!("VBSP завершился без BSP-файла: {}", bsp.display()));
+            return;
+        }
+        if !prt.is_file() {
+            let _ = sender.send("VBSP не создал .prt. Карта протекает или не образует закрытый мир; VVIS запускать нельзя. Проверьте геометрию и положение всех энтити.".into());
+            if map.with_extension("lin").is_file() {
+                let _ = sender.send(format!("Файл утечки: {}", map.with_extension("lin").display()));
+            }
+            return;
+        }
+        let vvis = Command::new(&config.vvis)
+            .arg("-game")
+            .arg(&game_dir)
+            .arg(&bsp)
+            .current_dir(&game_dir)
+            .output();
+        match vvis {
+            Ok(output) => {
+                if !send_output(&sender, "VVIS", output) {
+                    return;
+                }
+            }
+            Err(error) => {
+                let _ = sender.send(format!("Не удалось запустить VVIS: {error}"));
+                return;
+            }
+        }
+        let vrad = Command::new(&config.vrad)
+            .arg("-game")
+            .arg(&game_dir)
+            .arg(&bsp)
+            .current_dir(&game_dir)
+            .output();
+        match vrad {
+            Ok(output) => {
+                if !send_output(&sender, "VRAD", output) {
+                    return;
+                }
+            }
+            Err(error) => {
+                let _ = sender.send(format!("Не удалось запустить VRAD: {error}"));
+                return;
+            }
+        }
+        if !bsp.is_file() {
+            let _ = sender.send(format!("Компиляция не оставила BSP-файл: {}", bsp.display()));
             return;
         }
         let maps_dir = game_dir.join("maps");
@@ -162,9 +212,7 @@ pub fn compile(config: AppConfig, map: PathBuf, sender: mpsc::Sender<String>) {
             let _ = sender.send(format!("Не удалось создать папку maps: {error}"));
             return;
         }
-        let destination = maps_dir.join(
-            bsp.file_name().unwrap_or_default()
-        );
+        let destination = maps_dir.join(bsp.file_name().unwrap_or_default());
         if let Err(error) = fs::copy(&bsp, &destination) {
             let _ = sender.send(format!("Не удалось скопировать BSP в {}: {error}", destination.display()));
             return;
