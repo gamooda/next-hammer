@@ -6,8 +6,9 @@ use egui::{Color32, Sense, Stroke};
 pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
     ctx.set_visuals(egui::Visuals::dark());
 
-    if ctx.input(|input| input.key_pressed(egui::Key::Delete)) {
+    if !ctx.wants_keyboard_input() && ctx.input(|input| input.key_pressed(egui::Key::Delete)) {
         if let Some(index) = app.selected.take() {
+            app.brush_drag = None;
             if index < app.brushes.len() {
                 app.brushes.remove(index);
                 app.logs.push("Браш удалён.".into());
@@ -121,7 +122,10 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
                     if index == 0 {
                         renderer::draw_3d(&painter, rect, &app.brushes, app.selected, app.camera);
 
-                        if response.drag_started_by(egui::PointerButton::Secondary) {
+                        if response.drag_started_by(egui::PointerButton::Secondary)
+                            || (response.hovered()
+                                && ctx.input(|input| input.pointer.button_pressed(egui::PointerButton::Secondary)))
+                        {
                             response.request_focus();
                         }
 
