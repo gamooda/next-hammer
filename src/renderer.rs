@@ -154,7 +154,7 @@ pub fn load_textures(
     let Some(game_dir) = game_dir else {
         return;
     };
-    let filesystem = match source_fs::create_fs(&game_dir) {
+    let filesystem = match source_fs::create_fs_custom::<source_fs::providers::SimpleWithMount, _>(&game_dir) {
         Ok(filesystem) => filesystem,
         Err(_) => return,
     };
