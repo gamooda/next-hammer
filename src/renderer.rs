@@ -192,16 +192,48 @@ pub fn load_textures(
     }
 }
 
+fn face_indices() -> [[usize; 4]; 6] {
+    [
+        [0, 3, 7, 4],
+        [1, 5, 6, 2],
+        [0, 4, 5, 1],
+        [3, 2, 6, 7],
+        [0, 1, 2, 3],
+        [4, 7, 6, 5],
+    ]
+}
+
+fn default_axes() -> ([[f32; 5]; 6], [[f32; 5]; 6]) {
+    (
+        [
+            [0.0, 1.0, 0.0, 0.0, 0.25],
+            [0.0, 1.0, 0.0, 0.0, 0.25],
+            [1.0, 0.0, 0.0, 0.0, 0.25],
+            [1.0, 0.0, 0.0, 0.0, 0.25],
+            [1.0, 0.0, 0.0, 0.0, 0.25],
+            [1.0, 0.0, 0.0, 0.0, 0.25],
+        ],
+        [
+            [0.0, 0.0, -1.0, 0.0, 0.25],
+            [0.0, 0.0, -1.0, 0.0, 0.25],
+            [0.0, 0.0, -1.0, 0.0, 0.25],
+            [0.0, 0.0, -1.0, 0.0, 0.25],
+            [0.0, -1.0, 0.0, 0.0, 0.25],
+            [0.0, -1.0, 0.0, 0.0, 0.25],
+        ],
+    )
+}
+
 pub fn draw_3d(
     p: &Painter,
     rect: Rect,
     brushes: &[Brush],
     selected: Option<usize>,
+    selected_face: Option<usize>,
     camera: Camera,
     textures: &HashMap<String, TextureHandle>,
 ) {
     p.rect_filled(rect, 0.0, Color32::from_rgb(25, 29, 36));
-
     let axis_length = 512.0;
     for (end, color) in [
         (Vec3 { x: axis_length, y: 0.0, z: 0.0 }, Color32::from_rgb(160, 75, 75)),
@@ -212,15 +244,7 @@ pub fn draw_3d(
             p.line_segment([a, b], Stroke::new(1.0, color));
         }
     }
-
-    let faces: [[usize; 4]; 6] = [
-        [0, 3, 7, 4],
-        [1, 5, 6, 2],
-        [0, 4, 5, 1],
-        [3, 2, 6, 7],
-        [0, 1, 2, 3],
-        [4, 7, 6, 5],
-    ];
+    let faces = face_indices();
     let shades = [
         Color32::from_rgb(76, 103, 128),
         Color32::from_rgb(103, 135, 163),
@@ -229,15 +253,16 @@ pub fn draw_3d(
         Color32::from_rgb(55, 77, 100),
         Color32::from_rgb(123, 151, 174),
     ];
+    let (fallback_u, fallback_v) = default_axes();
     let mut polygons = Vec::new();
     for (index, brush) in brushes.iter().enumerate() {
         let points = corners(brush);
         for (face_index, face) in faces.iter().enumerate() {
             let vertices = face.iter().map(|corner| points[*corner]).collect::<Vec<_>>();
             let center = Vec3 {
-                x: vertices.iter().map(|v| v.x).sum::<f32>() / 4.0,
-                y: vertices.iter().map(|v| v.y).sum::<f32>() / 4.0,
-                z: vertices.iter().map(|v| v.z).sum::<f32>() / 4.0,
+                x: vertices.iter().map(|value| value.x).sum::<f32>() / 4.0,
+                y: vertices.iter().map(|value| value.y).sum::<f32>() / 4.0,
+                z: vertices.iter().map(|value| value.z).sum::<f32>() / 4.0,
             };
             let edge_a = sub(vertices[1], vertices[0]);
             let edge_b = sub(vertices[2], vertices[0]);
@@ -250,24 +275,27 @@ pub fn draw_3d(
                 continue;
             }
             let depth = dot(sub(center, camera.position), basis(camera).0);
-            let projected = vertices.iter().map(|v| project(*v, rect, camera)).collect::<Option<Vec<_>>>();
-            if let Some(projected) = projected {
-                let fill = shades[face_index];
-                let texture = textures.get(&brush.material.to_ascii_lowercase());
-                polygons.push((depth, index, projected, fill, texture.map(|value| value.id())));
-            }
+            let Some(projected) = vertices.iter().map(|value| project(*value, rect, camera)).collect::<Option<Vec<_>>>() else {
+                continue;
+            };
+            let material = brush.face_materials.get(face_index).filter(|value| !value.is_empty()).unwrap_or(&brush.material);
+            let texture = textures.get(&material.to_ascii_lowercase());
+            let u_axis = brush.u_axes.get(face_index).copied().unwrap_or(fallback_u[face_index]);
+            let v_axis = brush.v_axes.get(face_index).copied().unwrap_or(fallback_v[face_index]);
+            let uv = vertices.iter().map(|vertex| {
+                let u = (vertex.x * u_axis[0] + vertex.y * u_axis[1] + vertex.z * u_axis[2] + u_axis[3]) * u_axis[4];
+                let v = (vertex.x * v_axis[0] + vertex.y * v_axis[1] + vertex.z * v_axis[2] + v_axis[3]) * v_axis[4];
+                let width = texture.map(|handle| handle.size()[0] as f32).unwrap_or(1.0).max(1.0);
+                let height = texture.map(|handle| handle.size()[1] as f32).unwrap_or(1.0).max(1.0);
+                egui::pos2(u / width, v / height)
+            }).collect::<Vec<_>>();
+            polygons.push((depth, index, face_index, projected, uv, shades[face_index], texture.map(|handle| handle.id())));
         }
     }
     polygons.sort_by(|a, b| b.0.total_cmp(&a.0));
-    for (_, index, points, fill, texture_id) in polygons {
+    for (_, index, face_index, points, uv, fill, texture_id) in polygons {
         if let Some(texture_id) = texture_id {
             let mut mesh = egui::Mesh::with_texture(texture_id);
-            let uv = [
-                egui::pos2(0.0, 0.0),
-                egui::pos2(1.0, 0.0),
-                egui::pos2(1.0, 1.0),
-                egui::pos2(0.0, 1.0),
-            ];
             for corner in 0..4 {
                 mesh.vertices.push(egui::epaint::Vertex {
                     pos: points[corner],
@@ -285,16 +313,17 @@ pub fn draw_3d(
             ));
         }
         if Some(index) == selected {
-            p.add(egui::Shape::convex_polygon(
-                points.to_vec(),
-                Color32::from_rgba_unmultiplied(255, 72, 24, 54),
-                Stroke::NONE,
-            ));
+            let tint = if selected_face == Some(face_index) {
+                Color32::from_rgba_unmultiplied(255, 112, 32, 110)
+            } else {
+                Color32::from_rgba_unmultiplied(255, 72, 24, 48)
+            };
+            p.add(egui::Shape::convex_polygon(points.clone(), tint, Stroke::NONE));
         }
     }
     if let Some(index) = selected.filter(|index| *index < brushes.len()) {
         let points = corners(&brushes[index]);
-        let projected = points.iter().map(|v| project(*v, rect, camera)).collect::<Vec<_>>();
+        let projected = points.iter().map(|value| project(*value, rect, camera)).collect::<Vec<_>>();
         let edges = [
             (0, 1), (1, 2), (2, 3), (3, 0),
             (4, 5), (5, 6), (6, 7), (7, 4),
