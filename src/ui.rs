@@ -13,6 +13,38 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
         &mut app.missing_textures,
     );
 
+    if !ctx.wants_keyboard_input() {
+        let copy = ctx.input(|input| input.modifiers.command && input.key_pressed(egui::Key::C));
+        let paste = ctx.input(|input| input.modifiers.command && input.key_pressed(egui::Key::V));
+        if copy {
+            app.clipboard = app.selected.and_then(|index| app.brushes.get(index).cloned());
+        }
+        if paste {
+            if let Some(mut brush) = app.clipboard.clone() {
+                let offset = app.grid.max(1.0);
+                brush.min.x += offset;
+                brush.min.y += offset;
+                brush.min.z += offset;
+                brush.max.x += offset;
+                brush.max.y += offset;
+                brush.max.z += offset;
+                app.brushes.push(brush);
+                app.selected = Some(app.brushes.len() - 1);
+            }
+        }
+        if ctx.input(|input| input.key_pressed(egui::Key::Enter)) {
+            app.brush_create = None;
+        }
+        if ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+            if let Some((index, _, _)) = app.brush_create.take() {
+                if index < app.brushes.len() {
+                    app.brushes.remove(index);
+                    app.selected = None;
+                }
+            }
+        }
+    }
+
     if !ctx.wants_keyboard_input() && ctx.input(|input| input.key_pressed(egui::Key::Delete)) {
         if let Some(index) = app.selected.take() {
             app.brush_drag = None;
@@ -98,7 +130,7 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
 
     egui::SidePanel::left("hammer_tools")
         .resizable(false)
-        .default_width(76.0)
+        .default_width(150.0)
         .show(ctx, |ui| {
             ui.vertical_centered(|ui| {
                 ui.heading("TOOLS");
@@ -106,15 +138,6 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
                 for (index, label) in ["Выбор", "Камера", "Браш", "Энтити", "Текстуры"].iter().enumerate() {
                     if ui.selectable_label(app.active_tool == index, *label).clicked() {
                         app.active_tool = index;
-                        if index == 2 {
-                            let size = app.grid.max(1.0);
-                            app.brushes.push(Brush {
-                                min: Vec3 { x: -size * 2.0, y: -size * 2.0, z: 0.0 },
-                                max: Vec3 { x: size * 2.0, y: size * 2.0, z: size * 4.0 },
-                                material: "DEV/DEV_MEASUREGENERIC01".into(),
-                            });
-                            app.selected = Some(app.brushes.len() - 1);
-                        }
                         if index == 3 {
                             app.logs.push("Создание энтити пока не реализовано.".into());
                         }
@@ -328,10 +351,43 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
                             );
                             if is_selected {
                                 draw_handles(&painter, bounds);
+                                let (width, height, _, _) = axis_bounds(brush, axis);
+                                let dimensions = match axis {
+                                    0 => format!("{:.1} × {:.1}", (brush.max.x - brush.min.x).abs(), (brush.max.y - brush.min.y).abs()),
+                                    1 => format!("{:.1} × {:.1}", (brush.max.x - brush.min.x).abs(), (brush.max.z - brush.min.z).abs()),
+                                    _ => format!("{:.1} × {:.1}", (brush.max.y - brush.min.y).abs(), (brush.max.z - brush.min.z).abs()),
+                                };
+                                let _ = (width, height);
+                                painter.text(
+                                    bounds.right_bottom() + egui::vec2(5.0, 5.0),
+                                    egui::Align2::LEFT_TOP,
+                                    dimensions,
+                                    egui::FontId::monospace(11.0),
+                                    Color32::from_rgb(255, 205, 145),
+                                );
                             }
                         }
 
-                        if response.drag_started_by(egui::PointerButton::Primary) {
+                        if response.drag_started_by(egui::PointerButton::Primary) && app.active_tool == 2 {
+                            if let Some(pointer) = response.interact_pointer_pos() {
+                                let world = viewport::screen_to_world(pointer, rect, view);
+                                let step = app.grid.max(1.0);
+                                let min = match axis {
+                                    0 => Vec3 { x: viewport::snap(world.x, step), y: viewport::snap(world.y, step), z: 0.0 },
+                                    1 => Vec3 { x: viewport::snap(world.x, step), y: 0.0, z: viewport::snap(world.y, step) },
+                                    _ => Vec3 { x: 0.0, y: viewport::snap(world.x, step), z: viewport::snap(world.y, step) },
+                                };
+                                let max = match axis {
+                                    0 => Vec3 { x: min.x + step, y: min.y + step, z: step * 4.0 },
+                                    1 => Vec3 { x: min.x + step, y: step, z: min.z + step },
+                                    _ => Vec3 { x: step, y: min.y + step, z: min.z + step },
+                                };
+                                app.brushes.push(Brush { min, max, material: "DEV/DEV_MEASUREGENERIC01".into() });
+                                let created = app.brushes.len() - 1;
+                                app.selected = Some(created);
+                                app.brush_create = Some((created, axis, world));
+                            }
+                        } else if response.drag_started_by(egui::PointerButton::Primary) {
                             if let Some(pointer) = response.interact_pointer_pos() {
                                 let selected = app.selected.filter(|selected| *selected < app.brushes.len());
                                 let mut target = None;
@@ -372,7 +428,40 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
                             }
                         }
 
-                        if response.dragged_by(egui::PointerButton::Primary) {
+                        if response.dragged_by(egui::PointerButton::Primary) && app.brush_create.map(|state| state.1 == axis).unwrap_or(false) {
+                            if let (Some((created, _, start)), Some(pointer)) = (
+                                app.brush_create,
+                                ctx.input(|input| input.pointer.interact_pos()),
+                            ) {
+                                let current = viewport::screen_to_world(pointer, rect, view);
+                                let step = app.grid.max(1.0);
+                                let a = viewport::snap(start.x, step);
+                                let b = viewport::snap(start.y, step);
+                                let c = viewport::snap(current.x, step);
+                                let d = viewport::snap(current.y, step);
+                                let brush = &mut app.brushes[created];
+                                match axis {
+                                    0 => {
+                                        brush.min.x = a.min(c);
+                                        brush.max.x = a.max(c).max(brush.min.x + step);
+                                        brush.min.y = b.min(d);
+                                        brush.max.y = b.max(d).max(brush.min.y + step);
+                                    }
+                                    1 => {
+                                        brush.min.x = a.min(c);
+                                        brush.max.x = a.max(c).max(brush.min.x + step);
+                                        brush.min.z = b.min(d);
+                                        brush.max.z = b.max(d).max(brush.min.z + step);
+                                    }
+                                    _ => {
+                                        brush.min.y = a.min(c);
+                                        brush.max.y = a.max(c).max(brush.min.y + step);
+                                        brush.min.z = b.min(d);
+                                        brush.max.z = b.max(d).max(brush.min.z + step);
+                                    }
+                                }
+                            }
+                        } else if response.dragged_by(egui::PointerButton::Primary) {
                             if let (Some(drag), Some(pointer)) = (
                                 app.brush_drag.filter(|drag| drag.axis == axis),
                                 ctx.input(|input| input.pointer.interact_pos()),
