@@ -154,6 +154,9 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
                 for (index, label) in ["Выбор", "Камера", "Браш", "Энтити", "Текстуры"].iter().enumerate() {
                     if ui.selectable_label(app.active_tool == index, *label).clicked() {
                         app.active_tool = index;
+                        if index != 4 {
+                            app.selected_face = None;
+                        }
                     }
                 }
                 if app.active_tool == 3 {
@@ -564,6 +567,7 @@ pub fn draw(app: &mut EditorApp, ctx: &egui::Context) {
                                         None
                                     }
                                 });
+                                app.selected_face = None;
                             }
                         }
 
