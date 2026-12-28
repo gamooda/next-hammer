@@ -17,7 +17,7 @@ pub fn snap(value: f32, step: f32) -> f32 {
     (value / step).round() * step
 }
 
-pub fn screen_to_world(pos: egui::Pos2, rect: egui::Rect, center: egui::Pos2, zoom: f32, axis: usize, depth: f32) -> Vec3 {
+pub fn screen_to_world(pos: egui::Pos2, _rect: egui::Rect, center: egui::Pos2, zoom: f32, axis: usize, depth: f32) -> Vec3 {
     let a = (pos.x - center.x) / zoom;
     let b = (center.y - pos.y) / zoom;
     match axis {
