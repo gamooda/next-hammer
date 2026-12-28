@@ -36,7 +36,7 @@ pub fn draw_3d(p: &Painter, rect: Rect, brushes: &[Brush], selected: Option<usiz
         let color = if Some(index) == selected { Color32::from_rgb(255, 174, 75) } else { Color32::from_rgb(104, 164, 204) };
         for (a,b) in edges {
             if let (Some(a),Some(b)) = (projected[a],projected[b]) {
-                p.line_segment([a,b], Stroke::new(if Some(index)==selected {2.0} else {1.2}, color));
+                p.line_segment([a,b], Stroke::new(if Some(index)==selected {2.0} else {1.2_f32}, color));
             }
         }
         if let (Some(a),Some(b),Some(c)) = (projected[4],projected[5],projected[6]) {
