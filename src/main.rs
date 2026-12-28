@@ -23,7 +23,7 @@ pub struct Brush {
     #[serde(default)]
     pub face_materials: Vec<String>,
     #[serde(default)]
-    pub u_axes: Vec<[f32; 4]>,
+    pub u_axes: Vec<[f32; 5]>,
     #[serde(default)]
     pub v_axes: Vec<[f32; 4]>,
 }
